@@ -39,6 +39,7 @@ rules_version = '2';
 //   - note: string (optional, size <= 200) - user notes for the group
 //   - color: string (required, trimmed size >= 1, size <= 24) - group badge color
 //   - attractionIds: list<string> (required, size <= 250) - attraction IDs in the group
+//   - stationIds: list<string> (optional, size <= 250) - saved railway station IDs in the group (e.g., stn:新宿@139.7003,35.6896)
 //   - createdAt: timestamp (required, immutable after create) - creation timestamp
 //   - updatedAt: timestamp (required) - last update timestamp
 //
@@ -154,7 +155,7 @@ service cloud.firestore {
           data[field].matches('^http://.*')));
     }
 
-    // Validate a bounded list of non-empty string attraction IDs (checks bounds and edge elements)
+    // Validate a bounded list of non-empty string IDs (checks bounds and edge elements)
     function isValidIdList(listData, maxSize) {
       return listData is list &&
         listData.size() <= maxSize &&
@@ -199,7 +200,7 @@ service cloud.firestore {
 
     // Validate users/{userId}/groups/{groupId} document
     function isValidGroup(data) {
-      return hasOnlyAllowedFields(data, ['name', 'note', 'color', 'attractionIds', 'createdAt', 'updatedAt']) &&
+      return hasOnlyAllowedFields(data, ['name', 'note', 'color', 'attractionIds', 'stationIds', 'createdAt', 'updatedAt']) &&
         hasRequiredFields(data, ['name', 'color', 'attractionIds', 'createdAt', 'updatedAt']) &&
         data.name is string &&
         data.name.trim().size() >= 1 &&
@@ -209,6 +210,7 @@ service cloud.firestore {
         data.color.trim().size() >= 1 &&
         data.color.size() <= 24 &&
         isValidIdList(data.attractionIds, 250) &&
+        (!('stationIds' in data) || isValidIdList(data.stationIds, 250)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }

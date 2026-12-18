@@ -116,6 +116,7 @@ function attachUserListeners(uid) {
           note: typeof data.note === "string" ? data.note : "",
           color: typeof data.color === "string" ? data.color : GROUP_COLORS[0],
           attractionIds: Array.isArray(data.attractionIds) ? data.attractionIds : [],
+          stationIds: Array.isArray(data.stationIds) ? data.stationIds : [],
           createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : Date.now(),
           updatedAtMs: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : Date.now(),
         });
@@ -300,19 +301,21 @@ async function deleteFeedback(feedbackId) {
   await deleteDoc(doc(db, "feedback", feedbackId));
 }
 
-async function createGroup({ name, note = "", color = GROUP_COLORS[0], attractionIds = [] }) {
+async function createGroup({ name, note = "", color = GROUP_COLORS[0], attractionIds = [], stationIds = [] }) {
   if (!currentUser) throw new Error("NOT_SIGNED_IN");
   const trimmedName = String(name || "").trim().slice(0, 50);
   if (!trimmedName) throw new Error("EMPTY_NAME");
   const trimmedNote = String(note || "").trim().slice(0, 200);
   const cleanColor = String(color || GROUP_COLORS[0]).slice(0, 24);
   const cleanIds = Array.from(new Set((attractionIds || []).map(String))).slice(0, 250);
+  const cleanStnIds = Array.from(new Set((stationIds || []).map((s) => String(s).slice(0, 120)))).slice(0, 250);
   emitSync("syncing");
   const ref = await addDoc(collection(db, "users", currentUser.uid, "groups"), {
     name: trimmedName,
     note: trimmedNote,
     color: cleanColor,
     attractionIds: cleanIds,
+    stationIds: cleanStnIds,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -347,6 +350,17 @@ async function setGroupAttractions(groupId, attractionIds) {
   emitSync("synced");
 }
 
+async function setGroupStations(groupId, stationIds) {
+  if (!currentUser) throw new Error("NOT_SIGNED_IN");
+  const cleanIds = Array.from(new Set((stationIds || []).map((s) => String(s).slice(0, 120)))).slice(0, 250);
+  emitSync("syncing");
+  await updateDoc(doc(db, "users", currentUser.uid, "groups", groupId), {
+    stationIds: cleanIds,
+    updatedAt: serverTimestamp(),
+  });
+  emitSync("synced");
+}
+
 async function deleteGroup(groupId) {
   if (!currentUser) throw new Error("NOT_SIGNED_IN");
   emitSync("syncing");
@@ -371,6 +385,7 @@ window.FirebaseClient = {
   createGroup,
   updateGroup,
   setGroupAttractions,
+  setGroupStations,
   deleteGroup,
   onAuthChange(cb) {
     authListeners.add(cb);

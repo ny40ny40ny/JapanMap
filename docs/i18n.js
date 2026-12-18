@@ -240,7 +240,15 @@
         clearMapFilter: "結束群組地圖篩選",
         mapFilterBanner: "目前在地圖上顯示群組：{name}（{n} 個景點）",
         loginRequiredTitle: "登入以使用景點群組",
-        loginRequiredSub: "使用 Google 帳號登入後，即可自由建立個人群組並將想去的景點分類保存。",
+        loginRequiredSub: "使用 Google 帳號登入後，即可自由建立個人群組並將想去的景點與車站分類保存。",
+        countStations: "{n} 座車站",
+        countMixed: "{a} 景點 · {s} 車站",
+        sectionSpots: "📍 收藏景點（{n}）",
+        sectionStations: "🚉 收藏車站（{n}）",
+        pickerStationTitle: "將車站加入群組",
+        jumpToRailMap: "在鐵路地圖檢視",
+        emptyItems: "這個群組目前還沒有景點或車站",
+        emptyItemsSub: "在地圖上探索景點或車站時，點擊「加入群組」即可收藏進來。",
       },
       settings: {
         btnTitle: "顯示與語言設定",
@@ -621,7 +629,15 @@
         clearMapFilter: "Clear Group Filter",
         mapFilterBanner: "Showing group on map: {name} ({n} spots)",
         loginRequiredTitle: "Sign in to Use Groups",
-        loginRequiredSub: "Sign in with your Google account to create personal groups and save your favorite spots by trip or theme.",
+        loginRequiredSub: "Sign in with your Google account to create personal groups and save your favorite spots & stations by trip or theme.",
+        countStations: "{n} station(s)",
+        countMixed: "{a} spots · {s} stations",
+        sectionSpots: "📍 Saved Spots ({n})",
+        sectionStations: "🚉 Saved Stations ({n})",
+        pickerStationTitle: "Add Station to Groups",
+        jumpToRailMap: "View on Rail Map",
+        emptyItems: "No spots or stations in this group yet",
+        emptyItemsSub: "While exploring spots or railway stations, tap \"Add to Group\" to save them here.",
       },
       settings: {
         btnTitle: "Language & Display Settings",
@@ -1002,7 +1018,15 @@
         clearMapFilter: "グループ絞り込みを解除",
         mapFilterBanner: "地図にグループを表示中：{name}（{n} スポット）",
         loginRequiredTitle: "ログインしてグループ機能を使う",
-        loginRequiredSub: "Google アカウントでログインすると、オリジナルのグループを作成して行きたいスポットを自由に分類・保存できます。",
+        loginRequiredSub: "Google アカウントでログインすると、オリジナルのグループを作成して行きたいスポットや駅を自由に分類・保存できます。",
+        countStations: "{n} 駅",
+        countMixed: "{a} スポット · {s} 駅",
+        sectionSpots: "📍 保存したスポット（{n}）",
+        sectionStations: "🚉 保存した駅（{n}）",
+        pickerStationTitle: "駅をグループに追加",
+        jumpToRailMap: "鉄道路線図で見る",
+        emptyItems: "このグループにはまだスポットや駅がありません",
+        emptyItemsSub: "地図でスポットや駅を探索している際に「グループに追加」を押すとここに保存されます。",
       },
       settings: {
         btnTitle: "言語・表示設定",
@@ -1224,7 +1248,7 @@
     if (packs[code]) return packs[code];
     if (inflightLoads[code]) return inflightLoads[code];
 
-    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797608865`;
+    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797609607`;
     inflightLoads[code] = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);

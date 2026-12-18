@@ -170,7 +170,11 @@
     editingGroupId: null,
     editingGroupColor: "#c0392b",
     pickerAttractionId: null,
+    pickerStationKey: null,
+    pickerStationName: "",
     pendingGroupAttractionId: null,
+    pendingGroupStationKey: null,
+    pendingGroupStationName: "",
     pendingOpenGroupsAfterSignIn: false,
     pendingOpenFeedbackAfterSignIn: false,
     mergedCloudFavsUid: null,
@@ -2450,6 +2454,49 @@
   }
 
   /* -------------------- Google Auth & Personal Groups -------------------- */
+  function makeStationKey(stnIdx) {
+    const raw = state.rawRailStations[stnIdx];
+    if (!raw) return "";
+    return `stn:${raw[0]}@${raw[1]},${raw[2]}`;
+  }
+
+  function parseStationKey(key) {
+    const s = String(key || "");
+    const m = s.match(/^stn:(.+)@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+    if (m) {
+      return { name: m[1], lon: parseFloat(m[2]), lat: parseFloat(m[3]) };
+    }
+    return { name: s.replace(/^stn:/, ""), lon: null, lat: null };
+  }
+
+  function findStationIndexByKey(key) {
+    const parsed = parseStationKey(key);
+    if (!state.rawRailStations.length) return -1;
+    let bestIdx = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < state.rawRailStations.length; i++) {
+      const r = state.rawRailStations[i];
+      if (r[0] !== parsed.name) continue;
+      if (parsed.lon == null || parsed.lat == null) return i;
+      const d = (r[1] - parsed.lon) ** 2 + (r[2] - parsed.lat) ** 2;
+      if (d < bestD) { bestD = d; bestIdx = i; }
+    }
+    return bestIdx;
+  }
+
+  function getGroupsContainingStation(stnKey) {
+    if (!stnKey) return [];
+    return state.groups.filter((g) => Array.isArray(g.stationIds) && g.stationIds.includes(stnKey));
+  }
+
+  function formatGroupSummaryCount(g) {
+    const a = Array.isArray(g.attractionIds) ? g.attractionIds.length : 0;
+    const s = Array.isArray(g.stationIds) ? g.stationIds.length : 0;
+    if (a > 0 && s > 0) return t("groups.countMixed", { a, s });
+    if (s > 0) return t("groups.countStations", { n: s });
+    return t("groups.countSpots", { n: a });
+  }
+
   function rebuildGroupCountCache() {
     const map = new Map();
     for (let i = 0; i < state.groups.length; i++) {
@@ -2551,6 +2598,8 @@
   function openAuthModal(opts = {}) {
     if (!el.authModalBackdrop) return;
     state.pendingGroupAttractionId = opts.pendingAttractionId || null;
+    state.pendingGroupStationKey = opts.pendingStationKey || null;
+    state.pendingGroupStationName = opts.pendingStationName || "";
     state.pendingOpenGroupsAfterSignIn = Boolean(opts.openGroupsAfter);
     state.pendingOpenFeedbackAfterSignIn = Boolean(opts.openFeedbackAfter);
     if (el.authErrorMsg) {
@@ -2568,6 +2617,8 @@
     if (!el.authModalBackdrop) return;
     el.authModalBackdrop.classList.add("hidden");
     state.pendingGroupAttractionId = null;
+    state.pendingGroupStationKey = null;
+    state.pendingGroupStationName = "";
     state.pendingOpenGroupsAfterSignIn = false;
     state.pendingOpenFeedbackAfterSignIn = false;
   }
@@ -2580,11 +2631,15 @@
     try {
       await window.FirebaseClient.signInWithGoogle();
       const pendingAid = state.pendingGroupAttractionId;
+      const pendingStnKey = state.pendingGroupStationKey;
+      const pendingStnName = state.pendingGroupStationName;
       const openGroups = state.pendingOpenGroupsAfterSignIn;
       const openFeedback = state.pendingOpenFeedbackAfterSignIn;
       closeAuthModal();
       if (pendingAid) {
         openGroupPickerModal(pendingAid);
+      } else if (pendingStnKey) {
+        openGroupPickerModalForStation(pendingStnKey, pendingStnName);
       } else if (openFeedback) {
         openFeedbackModal();
       } else if (openGroups) {
@@ -2651,19 +2706,59 @@
       : null;
 
     if (selectedGroup) {
-      const items = selectedGroup.attractionIds.map((id) => attById.get(id)).filter(Boolean);
+      const items = (selectedGroup.attractionIds || []).map((id) => attById.get(id)).filter(Boolean);
+      const stnKeys = Array.isArray(selectedGroup.stationIds) ? selectedGroup.stationIds : [];
       const isFiltering = state.activeGroupMapFilterId === selectedGroup.id;
       el.drawerKicker.textContent = t("groups.drawerTitle");
       el.drawerTitle.textContent = selectedGroup.name;
-      el.drawerSubtitle.textContent = selectedGroup.note || t("groups.countSpots", { n: items.length });
+      el.drawerSubtitle.textContent = selectedGroup.note || formatGroupSummaryCount(selectedGroup);
 
-      const cardsHtml = items.length
-        ? items.map((a) => buildCardHtml(a, true, selectedGroup.id)).join("")
+      const stnSectionHtml = stnKeys.length
+        ? `
+          <div class="drawer-section-bar">
+            <h3>${escapeHtml(t("groups.sectionStations", { n: stnKeys.length }))}</h3>
+          </div>
+          ${stnKeys.map((sk) => {
+            const parsed = parseStationKey(sk);
+            const sIdx = state.railLoaded ? findStationIndexByKey(sk) : -1;
+            const sObj = sIdx >= 0 ? state.railCompiledStations[sIdx] : null;
+            const linesPreview = sObj
+              ? sObj.lines.slice(0, 3).map((lid) => state.railCompiledById.get(lid)?.name).filter(Boolean).join(" · ")
+              : "";
+            return `
+              <div class="group-stn-card">
+                <div class="group-stn-top">
+                  <div>
+                    <div class="group-stn-name">🚉 ${escapeHtml(parsed.name)}</div>
+                    ${linesPreview ? `<div class="group-stn-sub">${escapeHtml(linesPreview)}${sObj && sObj.lines.length > 3 ? ` +${sObj.lines.length - 3}` : ""}</div>` : ""}
+                  </div>
+                </div>
+                <div class="group-stn-actions">
+                  <button type="button" class="group-jump-btn" data-jump-stn="${escapeHtml(sk)}">🚅 ${escapeHtml(t("groups.jumpToRailMap"))}</button>
+                  <button type="button" class="group-remove-btn" data-remove-stn-gid="${escapeHtml(selectedGroup.id)}" data-remove-stn-key="${escapeHtml(sk)}">${escapeHtml(t("groups.removeFromGroup"))}</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        `
+        : "";
+
+      const spotSectionHtml = items.length
+        ? `
+          <div class="drawer-section-bar">
+            <h3>${escapeHtml(t("groups.sectionSpots", { n: items.length }))}</h3>
+          </div>
+          ${items.map((a) => buildCardHtml(a, true, selectedGroup.id)).join("")}
+        `
+        : "";
+
+      const contentHtml = (items.length || stnKeys.length)
+        ? `${stnSectionHtml}${spotSectionHtml}`
         : `
           <div class="guide-card">
             <div class="guide-icon">✨</div>
-            <h4>${escapeHtml(t("groups.emptySpots"))}</h4>
-            <p>${escapeHtml(t("groups.emptySpotsSub"))}</p>
+            <h4>${escapeHtml(t("groups.emptyItems"))}</h4>
+            <p>${escapeHtml(t("groups.emptyItemsSub"))}</p>
           </div>
         `;
 
@@ -2671,24 +2766,49 @@
         <div class="group-detail-bar">
           <button type="button" class="small-action-btn" id="btn-group-back">← ${escapeHtml(t("groups.backToList"))}</button>
           <div class="group-detail-actions">
-            <button type="button" class="group-icon-btn" id="btn-group-map-filter">
-              ${escapeHtml(isFiltering ? t("groups.clearMapFilter") : t("groups.showOnMap"))}
-            </button>
+            ${items.length ? `
+              <button type="button" class="group-icon-btn" id="btn-group-map-filter">
+                ${escapeHtml(isFiltering ? t("groups.clearMapFilter") : t("groups.showOnMap"))}
+              </button>
+            ` : ""}
             <button type="button" class="group-icon-btn" id="btn-group-edit-cur">${escapeHtml(t("groups.rename"))}</button>
           </div>
         </div>
-        ${cardsHtml}
+        ${contentHtml}
       `;
 
       document.getElementById("btn-group-back").addEventListener("click", () => {
         state.selectedGroupId = null;
         renderGroupsDrawer();
       });
-      document.getElementById("btn-group-map-filter").addEventListener("click", () => {
-        setGroupMapFilter(isFiltering ? null : selectedGroup.id);
-      });
+      const mapFilterBtn = document.getElementById("btn-group-map-filter");
+      if (mapFilterBtn) {
+        mapFilterBtn.addEventListener("click", () => {
+          setGroupMapFilter(isFiltering ? null : selectedGroup.id);
+        });
+      }
       document.getElementById("btn-group-edit-cur").addEventListener("click", () => {
         openGroupFormModal(selectedGroup);
+      });
+      el.drawerBody.querySelectorAll("[data-jump-stn]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const sk = btn.dataset.jumpStn;
+          await setAppMode("railway");
+          const sIdx = findStationIndexByKey(sk);
+          if (sIdx >= 0) {
+            selectRailStation(sIdx, { pan: true });
+          }
+        });
+      });
+      el.drawerBody.querySelectorAll("[data-remove-stn-key]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const gid = btn.dataset.removeStnGid;
+          const sk = btn.dataset.removeStnKey;
+          const grp = state.groups.find((g) => g.id === gid);
+          if (!grp || !window.FirebaseClient) return;
+          const nextStns = (grp.stationIds || []).filter((k) => k !== sk);
+          await window.FirebaseClient.setGroupStations(gid, nextStns).catch((err) => console.error(err));
+        });
       });
       bindCardEvents(el.drawerBody);
       return;
@@ -2735,7 +2855,7 @@
             </div>
             ${g.note ? `<div class="group-card-note">${escapeHtml(g.note)}</div>` : ""}
             <div class="group-card-meta">
-              <span class="group-count-pill">${escapeHtml(t("groups.countSpots", { n: g.attractionIds.length }))}</span>
+              <span class="group-count-pill">${escapeHtml(formatGroupSummaryCount(g))}</span>
               <div class="group-thumbs">
                 ${thumbs.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="lazy" />`).join("")}
               </div>
@@ -2825,7 +2945,27 @@
     const att = allAttractions().find((a) => a.id === aid);
     if (!att) return;
     state.pickerAttractionId = aid;
+    state.pickerStationKey = null;
+    state.pickerStationName = "";
+    const kicker = el.groupPickerBackdrop.querySelector(".drawer-kicker");
+    if (kicker) kicker.textContent = t("groups.pickerTitle");
     el.gpAttractionName.textContent = attrName(att);
+    if (el.gpQuickInput) el.gpQuickInput.value = "";
+    renderGroupPickerList();
+    el.groupPickerBackdrop.classList.remove("hidden");
+  }
+
+  function openGroupPickerModalForStation(stnKey, stnName) {
+    if (!state.user) {
+      openAuthModal({ pendingStationKey: stnKey, pendingStationName: stnName });
+      return;
+    }
+    state.pickerAttractionId = null;
+    state.pickerStationKey = stnKey;
+    state.pickerStationName = stnName;
+    const kicker = el.groupPickerBackdrop.querySelector(".drawer-kicker");
+    if (kicker) kicker.textContent = t("groups.pickerStationTitle");
+    el.gpAttractionName.textContent = `🚉 ${stnName}`;
     if (el.gpQuickInput) el.gpQuickInput.value = "";
     renderGroupPickerList();
     el.groupPickerBackdrop.classList.remove("hidden");
@@ -2833,19 +2973,24 @@
 
   function closeGroupPickerModal() {
     state.pickerAttractionId = null;
+    state.pickerStationKey = null;
+    state.pickerStationName = "";
     el.groupPickerBackdrop.classList.add("hidden");
   }
 
   function renderGroupPickerList() {
-    if (!el.gpList || !state.pickerAttractionId) return;
-    const aid = state.pickerAttractionId;
+    if (!el.gpList || (!state.pickerAttractionId && !state.pickerStationKey)) return;
+    const isStn = Boolean(state.pickerStationKey);
+    const targetId = isStn ? state.pickerStationKey : state.pickerAttractionId;
+
     if (!state.groups.length) {
       el.gpList.innerHTML = `<p style="font-size:13px;color:var(--ink-muted);text-align:center;padding:12px 0;">${escapeHtml(t("groups.emptyGroups"))}</p>`;
       return;
     }
     el.gpList.innerHTML = state.groups
       .map((g) => {
-        const checked = g.attractionIds.includes(aid);
+        const list = isStn ? (g.stationIds || []) : (g.attractionIds || []);
+        const checked = list.includes(targetId);
         return `
           <label class="gp-item${checked ? " checked" : ""}" data-gp-gid="${escapeHtml(g.id)}">
             <div class="gp-item-left">
@@ -2853,7 +2998,7 @@
               <span class="group-dot" style="background:${escapeHtml(g.color || "#c0392b")}"></span>
               <span class="gp-item-name">${escapeHtml(g.name)}</span>
             </div>
-            <span class="gp-item-count">${escapeHtml(t("groups.countSpots", { n: g.attractionIds.length }))}</span>
+            <span class="gp-item-count">${escapeHtml(formatGroupSummaryCount(g))}</span>
           </label>
         `;
       })
@@ -2864,12 +3009,14 @@
         const gid = cb.dataset.gpCheck;
         const grp = state.groups.find((g) => g.id === gid);
         if (!grp || !window.FirebaseClient) return;
-        const set = new Set(grp.attractionIds);
-        if (cb.checked) set.add(aid);
-        else set.delete(aid);
-        await window.FirebaseClient.setGroupAttractions(gid, Array.from(set)).catch((err) => {
-          console.error(err);
-        });
+        const set = new Set(isStn ? (grp.stationIds || []) : (grp.attractionIds || []));
+        if (cb.checked) set.add(targetId);
+        else set.delete(targetId);
+        if (isStn) {
+          await window.FirebaseClient.setGroupStations(gid, Array.from(set)).catch((err) => console.error(err));
+        } else {
+          await window.FirebaseClient.setGroupAttractions(gid, Array.from(set)).catch((err) => console.error(err));
+        }
       });
     });
   }
@@ -2910,13 +3057,14 @@
         updateGroupFilterBanner();
         if (!el.drawer.classList.contains("closed")) {
           if (state.mode === "groups") renderGroupsDrawer();
+          else if (state.appMode === "railway" && state.selectedRailStationIdx != null) renderRailwayDrawer();
           else if (state.mode === "prefecture") renderDrawerCards();
           else if (state.mode === "favorites") renderFavoritesDrawer();
         }
         if (state.activeDetailId && !el.detailBackdrop.classList.contains("hidden")) {
           updateDetailGroupButton(state.activeDetailId);
         }
-        if (state.pickerAttractionId && !el.groupPickerBackdrop.classList.contains("hidden")) {
+        if ((state.pickerAttractionId || state.pickerStationKey) && !el.groupPickerBackdrop.classList.contains("hidden")) {
           renderGroupPickerList();
         }
         scheduleRender();
@@ -3260,8 +3408,8 @@
     if (pEl) pEl.textContent = t("rail.loading");
     try {
       const [linesPayload, stationsArr] = await Promise.all([
-        fetch("./data/rail_lines.json?v=1797608865").then((r) => r.json()),
-        fetch("./data/rail_stations.json?v=1797608865").then((r) => r.json()),
+        fetch("./data/rail_lines.json?v=1797609607").then((r) => r.json()),
+        fetch("./data/rail_stations.json?v=1797609607").then((r) => r.json()),
       ]);
       state.rawRailMeta = linesPayload.meta || null;
       state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -4673,6 +4821,12 @@
       el.drawerTitle.textContent = `🚉 ${s.name}`;
       el.drawerSubtitle.textContent = t("rail.transfersCount", { n: servingLines.length });
 
+      const stnKey = makeStationKey(s.idx);
+      const stnInGroups = getGroupsContainingStation(stnKey);
+      const stnGrpLabel = stnInGroups.length
+        ? t("groups.inGroupsCount", { n: stnInGroups.length })
+        : t("groups.addToGroup");
+
       el.drawerBody.innerHTML = `
         <div class="group-detail-bar">
           <button type="button" class="small-action-btn" id="btn-rail-stn-back">← ${escapeHtml(state.selectedRailLineId != null ? t("rail.focusLine") : t("rail.backOverview"))}</button>
@@ -4681,6 +4835,10 @@
           <button type="button" class="stn-route-btn origin" id="btn-stn-set-origin">🟢 ${escapeHtml(t("rail.setOrigin"))}</button>
           <button type="button" class="stn-route-btn dest" id="btn-stn-set-dest">🔴 ${escapeHtml(t("rail.setDest"))}</button>
         </div>
+        <button type="button" class="stn-group-btn${stnInGroups.length ? " active" : ""}" id="btn-stn-add-group">
+          <span>📁</span>
+          <span>${escapeHtml(stnGrpLabel)}</span>
+        </button>
         <div class="drawer-section-bar">
           <h3>${escapeHtml(t("rail.stationLinesHeading", { n: servingLines.length }))}</h3>
         </div>
@@ -4706,6 +4864,9 @@
       });
       document.getElementById("btn-stn-set-dest").addEventListener("click", () => {
         openRailRoutePlanner({ destIdx: s.idx });
+      });
+      document.getElementById("btn-stn-add-group").addEventListener("click", () => {
+        openGroupPickerModalForStation(stnKey, s.name);
       });
       bindRailLineCardEvents(el.drawerBody);
       bindCardEvents(el.drawerBody);
@@ -5594,12 +5755,17 @@
         e.preventDefault();
         const name = el.gpQuickInput.value.trim();
         const aid = state.pickerAttractionId;
-        if (!name || !aid || !window.FirebaseClient || !state.user) return;
+        const stnKey = state.pickerStationKey;
+        if (!name || (!aid && !stnKey) || !window.FirebaseClient || !state.user) return;
         const palette = window.FirebaseClient.GROUP_COLORS || ["#c0392b"];
         const color = palette[state.groups.length % palette.length];
         el.gpQuickInput.value = "";
         try {
-          await window.FirebaseClient.createGroup({ name, color, attractionIds: [aid] });
+          if (stnKey) {
+            await window.FirebaseClient.createGroup({ name, color, stationIds: [stnKey] });
+          } else {
+            await window.FirebaseClient.createGroup({ name, color, attractionIds: [aid] });
+          }
         } catch (err) {
           console.error(err);
         }
@@ -5832,8 +5998,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797608865").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797608865").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797609607").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797609607").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

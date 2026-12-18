@@ -3648,6 +3648,64 @@ button, input, textarea, select {
 .stn-route-btn.origin:hover { background: #eafaf1; }
 .stn-route-btn.dest { color: #c84b31; border-color: rgba(200, 75, 49, 0.35); }
 .stn-route-btn.dest:hover { background: #fdf2f0; }
+.stn-group-btn {
+  width: 100%;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(36, 71, 110, 0.28);
+  background: #fff;
+  color: var(--indigo);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.stn-group-btn:hover {
+  background: #eef4fa;
+}
+.stn-group-btn.active {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+}
+
+.group-stn-card {
+  flex-shrink: 0;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: #fff;
+  border: 1px solid rgba(27, 45, 66, 0.11);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.group-stn-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.group-stn-name {
+  font-family: var(--font-serif);
+  font-size: calc(15.5px * var(--font-scale));
+  font-weight: 700;
+  color: var(--ink);
+}
+.group-stn-sub {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+.group-stn-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 
 /* ==================== User Feedback Modal & Admin Dashboard ==================== */
 .typo-footer-section {
