@@ -188,9 +188,24 @@ WEB_STORAGE_HELPERS = """  /* -------------------- Web LocalStorage & Image Pick
 def build_index_html() -> None:
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     html = html.replace('<link rel="stylesheet" href="/web/styles.css" />', GOOGLE_FONTS_HEAD)
+    html = html.replace('<script src="/web/i18n.js"></script>', f'<script src="./i18n.js?v={BUILD_VER}"></script>')
+    html = html.replace(
+        '<script type="module" src="/web/firebase-client.js"></script>',
+        f'<script type="module" src="./firebase-client.js?v={BUILD_VER}"></script>',
+    )
     html = html.replace('<script src="/web/app.js"></script>', f'<input type="file" id="web-photo-input" accept="image/*" multiple class="hidden" />\n  <script src="./app.js?v={BUILD_VER}"></script>')
     html = html.replace("日本旅圖 — 日本互動地圖桌面版", "日本旅圖 — 互動式日本旅遊地圖")
     (DOCS_DIR / "index.html").write_text(html, encoding="utf-8")
+
+
+def build_extra_js() -> None:
+    for fname in ("i18n.js", "firebase-client.js"):
+        src = WEB_DIR / fname
+        if src.exists():
+            txt = src.read_text(encoding="utf-8")
+            if fname == "i18n.js":
+                txt = txt.replace("/i18n_${code}.json", f"/i18n_${{code}}.json?v={BUILD_VER}")
+            (DOCS_DIR / fname).write_text(txt, encoding="utf-8")
 
 
 def build_styles_css() -> None:
@@ -229,10 +244,10 @@ def build_app_js() -> None:
         "  }",
     )
 
-    # 5. Replace syncFavorites & pickLocalImages with browser localStorage & file input
+    # 5. Replace syncFavorites & pickLocalImages with browser localStorage + Firebase cloud sync & file input
     js = re.sub(
         r"  async function syncFavorites\(\) \{.*?\n  \}",
-        "  async function syncFavorites() {\n    updateFavCount();\n    saveWebStore();\n  }",
+        "  async function syncFavorites() {\n    updateFavCount();\n    saveWebStore();\n    if (window.FirebaseClient && window.FirebaseClient.getUser()) {\n      window.FirebaseClient.syncUserProfileAndFavorites(Array.from(state.favorites)).catch(() => {});\n    }\n  }",
         js,
         count=1,
         flags=re.S,
@@ -354,8 +369,10 @@ def sync_data_and_assets() -> None:
     docs_muni = docs_data / "muni"
     docs_muni.mkdir(parents=True, exist_ok=True)
 
-    for fname in ("prefectures_light.geojson", "prefectures.json"):
-        shutil.copy2(DATA_DIR / fname, docs_data / fname)
+    for fname in ("prefectures_light.geojson", "prefectures.json", "i18n_en.json", "i18n_ja.json"):
+        src = DATA_DIR / fname
+        if src.exists():
+            shutil.copy2(src, docs_data / fname)
 
     for f in (DATA_DIR / "muni").glob("*.geojson"):
         shutil.copy2(f, docs_muni / f.name)
@@ -392,6 +409,7 @@ def main() -> None:
     DOCS_DIR.mkdir(parents=True, exist_ok=True)
     build_index_html()
     build_styles_css()
+    build_extra_js()
     build_app_js()
     sync_data_and_assets()
     total = sum(p.stat().st_size for p in DOCS_DIR.rglob("*") if p.is_file())

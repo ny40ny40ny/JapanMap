@@ -1,0 +1,175 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file enforces strictly personal per-user data
+// isolation for the JapanMap Explorer web & desktop application.
+// Authentication is restricted exclusively to Google Sign-In.
+//
+// Collection: users
+// Document ID: {userId} (must match request.auth.uid)
+// Access: Private to the authenticated Google owner only (no list)
+// Fields:
+//   - displayName: string | null (optional, size <= 120) - Google profile name
+//   - email: string | null (optional, valid email or empty string, size <= 200) - PII, private
+//   - photoURL: string | null (optional, http(s) URL or empty string, size <= 600) - avatar URL
+//   - favorites: list<string> (optional, size <= 300) - saved attraction IDs
+//   - updatedAt: timestamp (required) - last update timestamp
+//
+// Subcollection: users/{userId}/groups
+// Document ID: {groupId}
+// Access: Private to the authenticated Google owner only (read, create, update, delete)
+// Fields:
+//   - name: string (required, trimmed size >= 1, size <= 50) - group title
+//   - note: string (optional, size <= 200) - user notes for the group
+//   - color: string (required, trimmed size >= 1, size <= 24) - group badge color
+//   - attractionIds: list<string> (required, size <= 250) - attraction IDs in the group
+//   - createdAt: timestamp (required, immutable after create) - creation timestamp
+//   - updatedAt: timestamp (required) - last update timestamp
+//
+// All other collections and subcollections are explicitly denied.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated exclusively via Google Sign-In
+    function isAuthenticated() {
+      return request.auth != null &&
+        ('firebase' in request.auth.token) &&
+        ('sign_in_provider' in request.auth.token.firebase) &&
+        request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    // Check if the authenticated Google user owns the target userId path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Ensure the document contains only the allowed fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Ensure the document contains all required fields
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate an optional nullable string with a strict maximum length
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Validate an optional nullable email field (allows null or empty string fallback)
+    function isValidOptionalNullableEmail(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string &&
+         data[field].size() <= maxLen &&
+         (data[field] == '' || data[field].matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')));
+    }
+
+    // Validate an optional nullable http(s) URL field (allows null or empty string fallback)
+    function isValidOptionalNullableUrl(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string &&
+         data[field].size() <= maxLen &&
+         (data[field] == '' ||
+          data[field].matches('^https://.*') ||
+          data[field].matches('^http://.*')));
+    }
+
+    // Validate a bounded list of non-empty string attraction IDs (checks bounds and edge elements)
+    function isValidIdList(listData, maxSize) {
+      return listData is list &&
+        listData.size() <= maxSize &&
+        (listData.size() == 0 ||
+          (listData[0] is string &&
+           listData[0].size() >= 1 &&
+           listData[0].size() <= 120 &&
+           listData[listData.size() - 1] is string &&
+           listData[listData.size() - 1].size() >= 1 &&
+           listData[listData.size() - 1].size() <= 120));
+    }
+
+    // Ensure immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    // Validate users/{userId} document (compatible with partial setDoc(..., { merge: true }))
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields(data, ['displayName', 'email', 'photoURL', 'favorites', 'updatedAt']) &&
+        hasRequiredFields(data, ['updatedAt']) &&
+        data.updatedAt is timestamp &&
+        isValidOptionalNullableString(data, 'displayName', 120) &&
+        isValidOptionalNullableEmail(data, 'email', 200) &&
+        isValidOptionalNullableUrl(data, 'photoURL', 600) &&
+        (!('favorites' in data) || isValidIdList(data.favorites, 300));
+    }
+
+    // Validate users/{userId}/groups/{groupId} document
+    function isValidGroup(data) {
+      return hasOnlyAllowedFields(data, ['name', 'note', 'color', 'attractionIds', 'createdAt', 'updatedAt']) &&
+        hasRequiredFields(data, ['name', 'color', 'attractionIds', 'createdAt', 'updatedAt']) &&
+        data.name is string &&
+        data.name.trim().size() >= 1 &&
+        data.name.size() <= 50 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+        data.color is string &&
+        data.color.trim().size() >= 1 &&
+        data.color.size() <= 24 &&
+        isValidIdList(data.attractionIds, 250) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Strictly personal profile (contains PII like email): allow get/delete for owner only, deny list
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+
+      // Validate full post-write schema on both create and update
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserProfile(request.resource.data);
+
+      // Personal itinerary / saved attraction groups subcollection
+      match /groups/{groupId} {
+        // Owner can get, list, and delete their own groups
+        allow read, delete: if isOwner(userId);
+
+        // Enforce strict schema on create
+        allow create: if isOwner(userId) && isValidGroup(request.resource.data);
+
+        // Enforce strict schema and immutable createdAt on update
+        allow update: if isOwner(userId) &&
+          isValidGroup(request.resource.data) &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          areImmutableFieldsUnchanged(['createdAt']);
+      }
+    }
+
+    // Explicit default deny for all other documents and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -10,17 +10,17 @@
   <div id="app" class="app-shell">
     <!-- Top Floating Navigation Bar -->
     <header class="top-bar">
-      <div class="brand" id="btn-home" title="返回全日本視角">
+      <div class="brand" id="btn-home" title="返回全日本視角" data-i18n-title="app.homeTitle">
         <div class="brand-seal">日</div>
         <div class="brand-text">
-          <h1>日本旅圖</h1>
-          <span>JAPAN INTERACTIVE ATLAS</span>
+          <h1 data-i18n="app.brandTitle">日本旅圖</h1>
+          <span data-i18n="app.brandSubtitle">JAPAN INTERACTIVE ATLAS</span>
         </div>
       </div>
 
       <!-- Breadcrumb Navigation -->
       <nav class="breadcrumb" id="breadcrumb" aria-label="導覽路徑">
-        <button class="crumb-btn active" id="crumb-japan">全日本 47 都道府縣</button>
+        <button class="crumb-btn active" id="crumb-japan" data-i18n="breadcrumb.japan">全日本 47 都道府縣</button>
       </nav>
 
       <!-- Global Search -->
@@ -33,85 +33,156 @@
           type="text"
           id="search-input"
           placeholder="搜尋縣市、子行政區或景點（如：京都、清水寺、富士山）..."
+          data-i18n-placeholder="search.placeholder"
           autocomplete="off"
         />
-        <button class="search-clear hidden" id="search-clear" title="清除搜尋">✕</button>
+        <button class="search-clear hidden" id="search-clear" title="清除搜尋" data-i18n-title="search.clear">✕</button>
         <div class="search-dropdown hidden" id="search-dropdown"></div>
       </div>
 
       <!-- Action Buttons -->
       <div class="top-actions">
-        <button class="pill-btn mobile-search-btn" id="btn-mobile-search" title="搜尋景點或縣市" aria-label="搜尋">
+        <button class="pill-btn mobile-search-btn" id="btn-mobile-search" title="搜尋景點或縣市" data-i18n-title="search.btnTitle" aria-label="搜尋">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <circle cx="11" cy="11" r="7"></circle>
             <path d="M20 20l-3.5-3.5"></path>
           </svg>
         </button>
 
-        <!-- Desktop inline font family + size controls -->
+        <!-- Desktop inline language + font controls -->
         <div class="font-controls-desktop">
-          <div class="font-switcher" title="切換介面與地圖字體風格">
-            <span class="font-switcher-icon">字</span>
-            <select id="font-select" aria-label="字體風格">
-              <option value="editorial">旅誌明朝</option>
-              <option value="wenkai">溫潤文楷</option>
-              <option value="rounded">日系圓體</option>
+          <div class="lang-switcher" title="切換語言" data-i18n-title="font.labelLang">
+            <span class="lang-switcher-icon" aria-hidden="true">🌐</span>
+            <select id="lang-select" aria-label="Language">
+              <option value="zh-TW">繁中</option>
+              <option value="en">EN</option>
+              <option value="ja">日本語</option>
             </select>
           </div>
-          <div class="font-size-group" role="group" aria-label="字體大小" title="切換字體大小（小 / 中 / 大）">
-            <button type="button" class="size-btn" data-size="sm">小</button>
-            <button type="button" class="size-btn active" data-size="md">中</button>
-            <button type="button" class="size-btn" data-size="lg">大</button>
+          <div class="font-switcher" title="切換介面與地圖字體風格" data-i18n-title="font.switcherTitle">
+            <span class="font-switcher-icon" data-i18n="font.icon">字</span>
+            <select id="font-select" aria-label="字體風格">
+              <option value="editorial" data-i18n="font.editorial">旅誌明朝</option>
+              <option value="wenkai" data-i18n="font.wenkai">溫潤文楷</option>
+              <option value="rounded" data-i18n="font.rounded">日系圓體</option>
+            </select>
+          </div>
+          <div class="font-size-group" role="group" aria-label="字體大小" title="切換字體大小（小 / 中 / 大）" data-i18n-title="font.sizeTitle">
+            <button type="button" class="size-btn" data-size="sm" data-i18n="font.sizeSm">小</button>
+            <button type="button" class="size-btn active" data-size="md" data-i18n="font.sizeMd">中</button>
+            <button type="button" class="size-btn" data-size="lg" data-i18n="font.sizeLg">大</button>
           </div>
         </div>
 
-        <!-- Mobile compact typography trigger -->
+        <!-- Mobile compact language + typography trigger -->
         <div class="mobile-typo-wrap" id="mobile-typo-wrap">
-          <button type="button" class="pill-btn mobile-typo-btn" id="btn-mobile-typo" title="字體風格與大小設定">
-            <span class="font-switcher-icon">字</span>
-            <span id="mobile-size-badge">中</span>
+          <button type="button" class="pill-btn mobile-typo-btn" id="btn-mobile-typo" title="語言與字體設定" data-i18n-title="font.mobileBtnTitle">
+            <span class="font-switcher-icon" data-i18n="font.icon">字</span>
+            <span id="mobile-lang-badge">繁</span>
           </button>
           <div class="typo-popover hidden" id="typo-popover">
             <div class="typo-section">
-              <div class="typo-label">字體大小</div>
+              <div class="typo-label" data-i18n="font.labelLang">語言</div>
               <div class="typo-seg-row">
-                <button type="button" class="typo-opt size-btn" data-size="sm">小</button>
-                <button type="button" class="typo-opt size-btn active" data-size="md">中</button>
-                <button type="button" class="typo-opt size-btn" data-size="lg">大</button>
+                <button type="button" class="typo-opt lang-opt active" data-lang-opt="zh-TW">繁中</button>
+                <button type="button" class="typo-opt lang-opt" data-lang-opt="en">EN</button>
+                <button type="button" class="typo-opt lang-opt" data-lang-opt="ja">日本語</button>
               </div>
             </div>
             <div class="typo-section">
-              <div class="typo-label">字體風格</div>
+              <div class="typo-label" data-i18n="font.labelSize">字體大小</div>
               <div class="typo-seg-row">
-                <button type="button" class="typo-opt font-opt active" data-font-opt="editorial">旅誌明朝</button>
-                <button type="button" class="typo-opt font-opt" data-font-opt="wenkai">溫潤文楷</button>
-                <button type="button" class="typo-opt font-opt" data-font-opt="rounded">日系圓體</button>
+                <button type="button" class="typo-opt size-btn" data-size="sm" data-i18n="font.sizeSm">小</button>
+                <button type="button" class="typo-opt size-btn active" data-size="md" data-i18n="font.sizeMd">中</button>
+                <button type="button" class="typo-opt size-btn" data-size="lg" data-i18n="font.sizeLg">大</button>
+              </div>
+            </div>
+            <div class="typo-section">
+              <div class="typo-label" data-i18n="font.labelStyle">字體風格</div>
+              <div class="typo-seg-row">
+                <button type="button" class="typo-opt font-opt active" data-font-opt="editorial" data-i18n="font.editorial">旅誌明朝</button>
+                <button type="button" class="typo-opt font-opt" data-font-opt="wenkai" data-i18n="font.wenkai">溫潤文楷</button>
+                <button type="button" class="typo-opt font-opt" data-font-opt="rounded" data-i18n="font.rounded">日系圓體</button>
               </div>
             </div>
           </div>
         </div>
 
-        <button class="pill-btn" id="btn-favorites" title="檢視已收藏景點">
+        <button class="pill-btn" id="btn-groups" title="我的景點群組" data-i18n-title="groups.drawerTitle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          </svg>
+          <span class="btn-groups-label" data-i18n="groups.btnLabel">群組</span>
+          <span class="badge-count" id="groups-count">0</span>
+        </button>
+
+        <button class="pill-btn" id="btn-favorites" title="檢視已收藏景點" data-i18n-title="favorites.btnTitle">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 21s-7-4.5-9.5-9C.8 8.7 2.8 5 6.5 5c2.1 0 3.7 1.1 4.5 2.5C11.8 6.1 13.4 5 15.5 5 19.2 5 21.2 8.7 19.5 12c-2.5 4.5-7.5 9-7.5 9z"></path>
           </svg>
-          <span class="btn-fav-label">收藏</span>
+          <span class="btn-fav-label" data-i18n="favorites.btnLabel">收藏</span>
           <span class="badge-count" id="fav-count">0</span>
         </button>
+
+        <!-- Google Account Auth Control -->
+        <div class="auth-wrap" id="auth-wrap">
+          <button type="button" class="pill-btn auth-signin-btn" id="btn-auth-signin" title="使用 Google 帳號登入" data-i18n-title="auth.signInGoogle">
+            <svg class="google-g-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.44c-.28 1.48-1.12 2.74-2.38 3.58v2.98h3.85c2.25-2.07 3.58-5.13 3.58-8.8z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.85-2.98c-1.07.72-2.44 1.15-4.08 1.15-3.14 0-5.8-2.12-6.75-4.97H1.27v3.08C3.24 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.25 14.29A7.22 7.22 0 0 1 4.87 12c0-.8.14-1.57.38-2.29V6.63H1.27A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.27 5.37l3.98-3.08z"/>
+              <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.31 0 3.24 2.7 1.27 6.63l3.98 3.08c.95-2.85 3.61-4.96 6.75-4.96z"/>
+            </svg>
+            <span class="auth-btn-label" data-i18n="auth.signInGoogle">Google 登入</span>
+          </button>
+
+          <button type="button" class="pill-btn auth-profile-btn hidden" id="btn-auth-profile" title="帳號設定">
+            <img class="auth-avatar" id="auth-avatar" src="" alt="" referrerpolicy="no-referrer" />
+            <span class="auth-profile-name" id="auth-profile-name"></span>
+          </button>
+
+          <div class="auth-dropdown hidden" id="auth-dropdown">
+            <div class="auth-dd-header">
+              <img class="auth-dd-avatar" id="auth-dd-avatar" src="" alt="" referrerpolicy="no-referrer" />
+              <div class="auth-dd-meta">
+                <div class="auth-dd-name" id="auth-dd-name"></div>
+                <div class="auth-dd-email" id="auth-dd-email"></div>
+                <div class="auth-dd-sync" id="auth-dd-sync" data-i18n="auth.synced">已雲端同步</div>
+              </div>
+            </div>
+            <div class="auth-dd-actions">
+              <button type="button" class="auth-dd-item" id="btn-auth-open-groups">
+                <span>📁</span>
+                <span data-i18n="groups.drawerTitle">我的景點群組</span>
+              </button>
+              <button type="button" class="auth-dd-item danger" id="btn-auth-signout">
+                <span>↩</span>
+                <span data-i18n="auth.signOut">登出</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </header>
 
     <!-- Region Quick Filter Bar (Visible in Nationwide View) -->
     <div class="region-bar" id="region-bar">
-      <button class="region-chip active" data-region="all">全部地區</button>
-      <button class="region-chip" data-region="hokkaido"><i class="dot dot-hokkaido"></i>北海道</button>
-      <button class="region-chip" data-region="tohoku"><i class="dot dot-tohoku"></i>東北</button>
-      <button class="region-chip" data-region="kanto"><i class="dot dot-kanto"></i>關東</button>
-      <button class="region-chip" data-region="chubu"><i class="dot dot-chubu"></i>中部</button>
-      <button class="region-chip" data-region="kinki"><i class="dot dot-kinki"></i>近畿</button>
-      <button class="region-chip" data-region="chugoku"><i class="dot dot-chugoku"></i>中國</button>
-      <button class="region-chip" data-region="shikoku"><i class="dot dot-shikoku"></i>四國</button>
-      <button class="region-chip" data-region="kyushu"><i class="dot dot-kyushu"></i>九州・沖繩</button>
+      <button class="region-chip active" data-region="all" data-i18n="regions.all">全部地區</button>
+      <button class="region-chip" data-region="hokkaido"><i class="dot dot-hokkaido"></i><span data-i18n="regions.hokkaido">北海道</span></button>
+      <button class="region-chip" data-region="tohoku"><i class="dot dot-tohoku"></i><span data-i18n="regions.tohoku">東北</span></button>
+      <button class="region-chip" data-region="kanto"><i class="dot dot-kanto"></i><span data-i18n="regions.kanto">關東</span></button>
+      <button class="region-chip" data-region="chubu"><i class="dot dot-chubu"></i><span data-i18n="regions.chubu">中部</span></button>
+      <button class="region-chip" data-region="kinki"><i class="dot dot-kinki"></i><span data-i18n="regions.kinki">近畿</span></button>
+      <button class="region-chip" data-region="chugoku"><i class="dot dot-chugoku"></i><span data-i18n="regions.chugoku">中國</span></button>
+      <button class="region-chip" data-region="shikoku"><i class="dot dot-shikoku"></i><span data-i18n="regions.shikoku">四國</span></button>
+      <button class="region-chip" data-region="kyushu"><i class="dot dot-kyushu"></i><span data-i18n="regions.kyushu">九州・沖繩</span></button>
+    </div>
+
+    <!-- Active Group Map Filter Banner -->
+    <div class="group-filter-banner hidden" id="group-filter-banner">
+      <span class="gfb-dot" id="gfb-dot"></span>
+      <span class="gfb-text" id="gfb-text"></span>
+      <button type="button" class="gfb-clear" id="btn-clear-group-filter" title="結束群組地圖篩選">✕</button>
     </div>
 
     <!-- Main Interactive Map Canvas (60fps Hardware-Accelerated HTML5 Canvas) -->
@@ -122,7 +193,7 @@
       <div class="loading-overlay" id="loading-overlay">
         <div class="loading-card">
           <div class="spinner"></div>
-          <p>正在繪製日本 47 都道府縣與 1,900+ 行政區地圖…</p>
+          <p data-i18n="map.loading">正在繪製日本 47 都道府縣與 1,900+ 行政區地圖…</p>
         </div>
       </div>
 
@@ -131,26 +202,26 @@
 
       <!-- Bottom-left Map Controls -->
       <div class="map-controls">
-        <button class="ctrl-btn hidden" id="btn-back-japan" title="返回全日本視角 (Esc)">
+        <button class="ctrl-btn hidden" id="btn-back-japan" title="返回全日本視角 (Esc)" data-i18n-title="map.backJapanTitle">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path d="M19 12H5M12 19l-7-7 7-7"></path>
           </svg>
-          <span>返回全日本</span>
+          <span data-i18n="map.backJapan">返回全日本</span>
         </button>
-        <button class="ctrl-btn hidden" id="btn-toggle-islands" title="切換本島聚焦 / 含離島全景">
-          <span>含離島全景</span>
+        <button class="ctrl-btn hidden" id="btn-toggle-islands" title="切換本島聚焦 / 含離島全景" data-i18n-title="map.toggleIslandsTitle">
+          <span data-i18n="map.includeIslands">含離島全景</span>
         </button>
         <div class="zoom-group">
-          <button class="icon-ctrl" id="btn-zoom-in" title="放大">＋</button>
-          <button class="icon-ctrl" id="btn-zoom-out" title="縮小">－</button>
-          <button class="icon-ctrl" id="btn-zoom-reset" title="重設視角">⌖</button>
+          <button class="icon-ctrl" id="btn-zoom-in" title="放大" data-i18n-title="map.zoomIn">＋</button>
+          <button class="icon-ctrl" id="btn-zoom-out" title="縮小" data-i18n-title="map.zoomOut">－</button>
+          <button class="icon-ctrl" id="btn-zoom-reset" title="重設視角" data-i18n-title="map.zoomReset">⌖</button>
         </div>
       </div>
 
       <!-- Nationwide Helper Hint -->
       <div class="map-hint" id="map-hint">
         <span class="hint-dot"></span>
-        <span id="map-hint-text">點選任一都道府縣放大檢視子行政區，滾輪可自由縮放拖曳</span>
+        <span id="map-hint-text" data-i18n="map.hintJapan">點選任一都道府縣放大檢視子行政區，滾輪可自由縮放拖曳</span>
       </div>
     </main>
 
@@ -176,8 +247,8 @@
         <!-- Sub-district Quick Selector Strip -->
         <div class="district-strip hidden" id="district-strip">
           <div class="strip-label">
-            <span>精選子行政區</span>
-            <button class="link-btn" id="btn-show-all-pref">檢視全縣景點</button>
+            <span data-i18n="drawer.featuredMunis">精選子行政區</span>
+            <button class="link-btn" id="btn-show-all-pref" data-i18n="drawer.viewAllPrefDefault">檢視全縣景點</button>
           </div>
           <div class="district-chips" id="district-chips"></div>
         </div>
@@ -195,17 +266,23 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="M19 12H5M12 19l-7-7 7-7"></path>
             </svg>
-            <span>返回景點字卡</span>
+            <span data-i18n="detail.back">返回景點字卡</span>
           </button>
           <div class="detail-top-actions">
-            <button class="pill-btn" id="btn-detail-add-photo">＋ 新增我的相片</button>
+            <button class="pill-btn group-toggle" id="btn-detail-group">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              </svg>
+              <span data-i18n="groups.addToGroup">加入群組</span>
+            </button>
+            <button class="pill-btn" id="btn-detail-add-photo" data-i18n="detail.addPhoto">＋ 新增我的相片</button>
             <button class="pill-btn fav-toggle" id="btn-detail-fav">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 21s-7-4.5-9.5-9C.8 8.7 2.8 5 6.5 5c2.1 0 3.7 1.1 4.5 2.5C11.8 6.1 13.4 5 15.5 5 19.2 5 21.2 8.7 19.5 12c-2.5 4.5-7.5 9-7.5 9z"></path>
               </svg>
-              <span>收藏景點</span>
+              <span data-i18n="detail.favAdd">收藏景點</span>
             </button>
-            <button class="pill-btn danger hidden" id="btn-detail-delete">刪除自訂景點</button>
+            <button class="pill-btn danger hidden" id="btn-detail-delete" data-i18n="detail.deleteCustom">刪除自訂景點</button>
           </div>
         </div>
 
@@ -221,36 +298,36 @@
               <h2 id="detail-name"></h2>
               <p class="detail-ja" id="detail-name-ja"></p>
             </div>
-            <button class="hero-zoom-hint" id="btn-hero-lightbox">🔍 點擊放大檢視相片</button>
+            <button class="hero-zoom-hint" id="btn-hero-lightbox" data-i18n="detail.zoomHint">🔍 點擊放大檢視相片</button>
           </div>
 
           <div class="detail-content">
             <!-- Description -->
             <section class="detail-section">
-              <h3 class="section-heading">景點介紹</h3>
+              <h3 class="section-heading" data-i18n="detail.sectionIntro">景點介紹</h3>
               <div class="detail-description" id="detail-description"></div>
             </section>
 
             <!-- Highlights -->
             <section class="detail-section" id="detail-highlights-section">
-              <h3 class="section-heading">必看亮點</h3>
+              <h3 class="section-heading" data-i18n="detail.sectionHighlights">必看亮點</h3>
               <ul class="highlights-list" id="detail-highlights"></ul>
             </section>
 
             <!-- Practical Travel Info -->
             <section class="detail-section">
-              <h3 class="section-heading">旅遊實用資訊</h3>
+              <h3 class="section-heading" data-i18n="detail.sectionInfo">旅遊實用資訊</h3>
               <div class="info-grid">
                 <div class="info-card">
-                  <div class="info-label">🚃 交通方式</div>
+                  <div class="info-label" data-i18n="detail.labelAccess">🚃 交通方式</div>
                   <div class="info-value" id="detail-access"></div>
                 </div>
                 <div class="info-card">
-                  <div class="info-label">🌸 推薦季節</div>
+                  <div class="info-label" data-i18n="detail.labelSeason">🌸 推薦季節</div>
                   <div class="info-value" id="detail-season"></div>
                 </div>
                 <div class="info-card">
-                  <div class="info-label">🕒 開放時間</div>
+                  <div class="info-label" data-i18n="detail.labelHours">🕒 開放時間</div>
                   <div class="info-value" id="detail-hours"></div>
                 </div>
               </div>
@@ -259,7 +336,7 @@
             <!-- Additional Images Gallery -->
             <section class="detail-section">
               <div class="gallery-header">
-                <h3 class="section-heading">其他圖片與實景相簿</h3>
+                <h3 class="section-heading" data-i18n="detail.sectionGallery">其他圖片與實景相簿</h3>
                 <span class="gallery-count" id="detail-gallery-count"></span>
               </div>
               <div class="gallery-grid" id="detail-gallery"></div>
@@ -354,8 +431,85 @@
         </form>
       </div>
     </div>
+
+    <!-- Google-Only Sign-In Modal -->
+    <div class="modal-backdrop hidden" id="auth-modal-backdrop">
+      <div class="auth-modal" role="dialog" aria-modal="true">
+        <button class="drawer-close auth-modal-close" id="btn-auth-modal-close" aria-label="Close">✕</button>
+        <div class="auth-modal-brand">
+          <div class="brand-seal">日</div>
+        </div>
+        <h3 class="auth-modal-title" data-i18n="auth.modalTitle">使用 Google 帳號登入</h3>
+        <p class="auth-modal-desc" data-i18n="auth.modalDesc">登入後即可建立個人專屬景點群組，將想去的景點分類收藏並自動雲端同步至所有裝置。</p>
+        <div class="auth-warning-box hidden" id="auth-webview-warning" data-i18n="auth.webviewWarning">
+          偵測到您正在 LINE / App 內建瀏覽器中開啟，Google 安全政策不支援內建瀏覽器登入。請點右上或右下選單，選擇「以預設瀏覽器（Chrome / Safari）開啟」後再登入。
+        </div>
+        <div class="auth-error-box hidden" id="auth-error-msg"></div>
+        <button type="button" class="google-cta-btn" id="btn-google-continue">
+          <svg class="google-g-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.44c-.28 1.48-1.12 2.74-2.38 3.58v2.98h3.85c2.25-2.07 3.58-5.13 3.58-8.8z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.85-2.98c-1.07.72-2.44 1.15-4.08 1.15-3.14 0-5.8-2.12-6.75-4.97H1.27v3.08C3.24 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.25 14.29A7.22 7.22 0 0 1 4.87 12c0-.8.14-1.57.38-2.29V6.63H1.27A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.27 5.37l3.98-3.08z"/>
+            <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.31 0 3.24 2.7 1.27 6.63l3.98 3.08c.95-2.85 3.61-4.96 6.75-4.96z"/>
+          </svg>
+          <span id="btn-google-continue-text" data-i18n="auth.continueGoogle">使用 Google 帳號繼續</span>
+        </button>
+        <p class="auth-modal-note" data-i18n="auth.onlyGoogleNote">本服務僅支援 Google 帳號快速登入，無需另外設定密碼。</p>
+      </div>
+    </div>
+
+    <!-- Create / Edit Personal Group Modal -->
+    <div class="modal-backdrop hidden" id="group-form-backdrop">
+      <div class="group-modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <div>
+            <div class="drawer-kicker" data-i18n="groups.drawerTitle">我的景點群組</div>
+            <h3 id="group-form-title" data-i18n="groups.createTitle">建立新景點群組</h3>
+          </div>
+          <button type="button" class="drawer-close" id="btn-group-form-close">✕</button>
+        </div>
+        <form id="group-form" class="custom-form">
+          <label class="form-row">
+            <span data-i18n="groups.nameLabel">群組名稱</span>
+            <input type="text" id="gf-name" required maxlength="50" placeholder="例如：2026 關西賞櫻、東京美食清單" data-i18n-placeholder="groups.namePlaceholder" />
+          </label>
+          <label class="form-row">
+            <span data-i18n="groups.noteLabel">備註（選填）</span>
+            <textarea id="gf-note" rows="2" maxlength="200" placeholder="記錄行程天數、季節或同行提醒…" data-i18n-placeholder="groups.notePlaceholder"></textarea>
+          </label>
+          <div class="form-row">
+            <span data-i18n="groups.colorLabel">代表色</span>
+            <div class="color-swatch-row" id="gf-color-row"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="pill-btn" id="btn-group-form-cancel" data-i18n="groups.cancel">取消</button>
+            <button type="submit" class="primary-btn" id="btn-group-form-save" data-i18n="groups.save">儲存</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Add Attraction to Group Picker Modal -->
+    <div class="modal-backdrop hidden" id="group-picker-backdrop">
+      <div class="group-modal group-picker-modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <div>
+            <div class="drawer-kicker" data-i18n="groups.pickerTitle">將景點加入群組</div>
+            <h3 id="gp-attraction-name"></h3>
+          </div>
+          <button type="button" class="drawer-close" id="btn-group-picker-close">✕</button>
+        </div>
+        <div class="gp-list" id="gp-list"></div>
+        <form id="gp-quick-create" class="gp-quick-create">
+          <input type="text" id="gp-quick-input" maxlength="50" placeholder="輸入新群組名稱快速建立…" data-i18n-placeholder="groups.quickCreatePlaceholder" />
+          <button type="submit" class="primary-btn" data-i18n="groups.quickCreateBtn">建立並加入</button>
+        </form>
+      </div>
+    </div>
   </div>
 
+  <script src="/web/i18n.js"></script>
+  <script type="module" src="/web/firebase-client.js"></script>
   <script src="/web/app.js"></script>
 </body>
 </html>

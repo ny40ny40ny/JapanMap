@@ -118,6 +118,18 @@
     cfTargetPref: null,
     cfTargetMuni: null,
     cfTargetMuniName: "",
+
+    // Auth & Personal Groups state
+    user: null,
+    groups: [],
+    selectedGroupId: null,
+    activeGroupMapFilterId: null,
+    editingGroupId: null,
+    editingGroupColor: "#c0392b",
+    pickerAttractionId: null,
+    pendingGroupAttractionId: null,
+    pendingOpenGroupsAfterSignIn: false,
+    mergedCloudFavsUid: null,
   };
 
   // Projection parameters (computed per viewport size)
@@ -157,10 +169,57 @@
 
     btnFavorites: document.getElementById("btn-favorites"),
     favCount: document.getElementById("fav-count"),
+    btnGroups: document.getElementById("btn-groups"),
+    groupsCount: document.getElementById("groups-count"),
+    langSelect: document.getElementById("lang-select"),
+    mobileLangBadge: document.getElementById("mobile-lang-badge"),
     fontSelect: document.getElementById("font-select"),
     btnMobileTypo: document.getElementById("btn-mobile-typo"),
     mobileSizeBadge: document.getElementById("mobile-size-badge"),
     typoPopover: document.getElementById("typo-popover"),
+
+    // Auth & Groups UI elements
+    authWrap: document.getElementById("auth-wrap"),
+    btnAuthSignIn: document.getElementById("btn-auth-signin"),
+    btnAuthProfile: document.getElementById("btn-auth-profile"),
+    authAvatar: document.getElementById("auth-avatar"),
+    authProfileName: document.getElementById("auth-profile-name"),
+    authDropdown: document.getElementById("auth-dropdown"),
+    authDdAvatar: document.getElementById("auth-dd-avatar"),
+    authDdName: document.getElementById("auth-dd-name"),
+    authDdEmail: document.getElementById("auth-dd-email"),
+    authDdSync: document.getElementById("auth-dd-sync"),
+    btnAuthOpenGroups: document.getElementById("btn-auth-open-groups"),
+    btnAuthSignOut: document.getElementById("btn-auth-signout"),
+
+    authModalBackdrop: document.getElementById("auth-modal-backdrop"),
+    btnAuthModalClose: document.getElementById("btn-auth-modal-close"),
+    authWebviewWarning: document.getElementById("auth-webview-warning"),
+    authErrorMsg: document.getElementById("auth-error-msg"),
+    btnGoogleContinue: document.getElementById("btn-google-continue"),
+    btnGoogleContinueText: document.getElementById("btn-google-continue-text"),
+
+    groupFilterBanner: document.getElementById("group-filter-banner"),
+    gfbDot: document.getElementById("gfb-dot"),
+    gfbText: document.getElementById("gfb-text"),
+    btnClearGroupFilter: document.getElementById("btn-clear-group-filter"),
+
+    groupFormBackdrop: document.getElementById("group-form-backdrop"),
+    groupFormTitle: document.getElementById("group-form-title"),
+    btnGroupFormClose: document.getElementById("btn-group-form-close"),
+    btnGroupFormCancel: document.getElementById("btn-group-form-cancel"),
+    groupForm: document.getElementById("group-form"),
+    gfName: document.getElementById("gf-name"),
+    gfNote: document.getElementById("gf-note"),
+    gfColorRow: document.getElementById("gf-color-row"),
+
+    groupPickerBackdrop: document.getElementById("group-picker-backdrop"),
+    btnGroupPickerClose: document.getElementById("btn-group-picker-close"),
+    gpAttractionName: document.getElementById("gp-attraction-name"),
+    gpList: document.getElementById("gp-list"),
+    gpQuickCreate: document.getElementById("gp-quick-create"),
+    gpQuickInput: document.getElementById("gp-quick-input"),
+    btnDetailGroup: document.getElementById("btn-detail-group"),
 
     drawer: document.getElementById("side-drawer"),
     drawerScrollWrap: document.getElementById("drawer-scroll-wrap"),
@@ -222,6 +281,135 @@
     btnCfPickPhotos: document.getElementById("btn-cf-pick-photos"),
     cfPhotoPreview: document.getElementById("cf-photo-preview"),
   };
+
+  /* -------------------- i18n Helpers -------------------- */
+  function i18n() {
+    return window.I18N || null;
+  }
+  function t(key, params) {
+    const mod = i18n();
+    return mod ? mod.t(key, params) : key;
+  }
+  function prefName(p) {
+    const mod = i18n();
+    return mod ? mod.prefName(p) : (p ? p.nameZh : "");
+  }
+  function prefShortName(p) {
+    const mod = i18n();
+    return mod ? mod.prefShortName(p) : (p ? p.nameZh.replace(/[縣府都]$/, "") : "");
+  }
+  function prefRegion(p) {
+    const mod = i18n();
+    return mod ? mod.prefRegion(p) : (p ? p.region : "");
+  }
+  function prefCapital(p) {
+    const mod = i18n();
+    return mod ? mod.prefCapital(p) : (p ? p.capital : "");
+  }
+  function prefTagline(p) {
+    const mod = i18n();
+    return mod ? mod.prefTagline(p) : (p ? p.tagline : "");
+  }
+  function attrName(a) {
+    const mod = i18n();
+    return mod ? mod.attrName(a) : (a ? a.name : "");
+  }
+  function attrSubName(a) {
+    const mod = i18n();
+    return mod ? mod.attrSubName(a) : (a ? a.nameJa : "");
+  }
+  function attrMuni(a) {
+    const mod = i18n();
+    return mod ? mod.attrMuni(a) : (a ? a.municipalityName : "");
+  }
+  function attrCategory(cat) {
+    const mod = i18n();
+    return mod ? mod.attrCategory(cat) : (cat || "");
+  }
+  function attrTagline(a) {
+    const mod = i18n();
+    return mod ? mod.attrTagline(a) : (a ? a.tagline : "");
+  }
+  function attrDesc(a) {
+    const mod = i18n();
+    return mod ? mod.attrDesc(a) : (a ? a.description : "");
+  }
+  function attrHighlights(a) {
+    const mod = i18n();
+    return mod ? mod.attrHighlights(a) : (a && Array.isArray(a.highlights) ? a.highlights : []);
+  }
+  function attrAccess(a) {
+    const mod = i18n();
+    return mod ? mod.attrAccess(a) : (a ? a.access : "");
+  }
+  function attrBestSeason(a) {
+    const mod = i18n();
+    return mod ? mod.attrBestSeason(a) : (a ? a.bestSeason : "");
+  }
+  function attrHours(a) {
+    const mod = i18n();
+    return mod ? mod.attrHours(a) : (a ? a.hours : "");
+  }
+
+  function syncLangControlsUI() {
+    const mod = i18n();
+    const lang = mod ? mod.getLang() : "zh-TW";
+    if (el.langSelect) el.langSelect.value = lang;
+    document.querySelectorAll(".lang-opt").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.langOpt === lang);
+    });
+    if (el.mobileLangBadge) {
+      el.mobileLangBadge.textContent = lang === "en" ? "EN" : lang === "ja" ? "日" : "繁";
+    }
+  }
+
+  async function switchLanguage(lang) {
+    const mod = i18n();
+    if (!mod) return;
+    await mod.setLang(lang);
+    syncLangControlsUI();
+    refreshAllDynamicUI();
+  }
+
+  function refreshAllDynamicUI() {
+    updateBreadcrumb();
+    updateGroupFilterBanner();
+    if (state.mode === "prefecture" && state.selectedPrefCode) {
+      rebuildActivePins(state.selectedPrefCode);
+      renderPrefectureDrawer();
+      const pref = state.prefByCode.get(state.selectedPrefCode);
+      if (el.btnToggleIslands) {
+        const sp = el.btnToggleIslands.querySelector("span");
+        if (sp) sp.textContent = state.includeIslands ? t("map.mainlandOnly") : t("map.includeIslands");
+      }
+      if (state.selectedMuniCode) {
+        const m = state.muniItemByCode.get(state.selectedMuniCode);
+        const mName = m ? formatMuniName(m.props, state.selectedMuniCode) : state.selectedMuniCode;
+        el.mapHintText.textContent = t("map.hintMuni", { name: mName });
+      } else if (pref) {
+        el.mapHintText.textContent = t("map.hintPref", { name: prefName(pref) });
+      }
+    } else if (state.mode === "favorites") {
+      renderFavoritesDrawer();
+    } else if (state.mode === "groups") {
+      renderGroupsDrawer();
+    } else {
+      el.mapHintText.textContent = t("map.hintJapan");
+    }
+
+    if (state.activeDetailId && !el.detailBackdrop.classList.contains("hidden")) {
+      openAttractionDetail(state.activeDetailId);
+    }
+    if (state.pickerAttractionId && !el.groupPickerBackdrop.classList.contains("hidden")) {
+      renderGroupPickerList();
+    }
+    const isPeek = el.drawer.classList.contains("peek");
+    const isExp = el.drawer.classList.contains("expanded");
+    if (!el.drawer.classList.contains("closed")) {
+      setMobileSheetState(isPeek ? "peek" : isExp ? "expanded" : "half");
+    }
+    scheduleRender();
+  }
 
   /* -------------------- Typography Theme Helpers -------------------- */
   const CANVAS_FONT_MAP = {
@@ -593,10 +781,14 @@
       const m = state.muniItemByCode.get(mCode);
       if (!m) continue;
       const fullName = formatMuniName(m.props, mCode);
+      const lang = i18n() ? i18n().getLang() : "zh-TW";
+      const shortLabel = lang === "en"
+        ? fullName.replace(/,.*$/, "").replace(/\s+(Ward|City|Town|Village)$/i, "")
+        : fullName.replace(/^.+市(.+[區区])$/, "$1");
       pins.push({
         muniCode: mCode,
         name: fullName,
-        shortLabel: fullName.replace(/^.+市(.+區)$/, "$1"),
+        shortLabel,
         count,
         cx: m.centroid[0],
         cy: m.centroid[1],
@@ -629,7 +821,10 @@
 
   function formatMuniName(props, code) {
     const existing = allAttractions().find((a) => a.municipalityCode === code);
-    if (existing && existing.municipalityName) return existing.municipalityName;
+    if (existing) {
+      const localized = attrMuni(existing);
+      if (localized) return localized;
+    }
     const n3 = (props && props.N03_003) || "";
     const n4 = (props && props.N03_004) || "";
     if (n3 && n3.endsWith("市") && n4) return `${n3}${n4}`;
@@ -681,6 +876,9 @@
   async function syncFavorites() {
     updateFavCount();
     saveWebStore();
+    if (window.FirebaseClient && window.FirebaseClient.getUser()) {
+      window.FirebaseClient.syncUserProfileAndFavorites(Array.from(state.favorites)).catch(() => {});
+    }
   }
 
   function toggleFavorite(aid) {
@@ -688,6 +886,7 @@
     else state.favorites.add(aid);
     syncFavorites();
     if (state.mode === "favorites") renderFavoritesDrawer();
+    else if (state.mode === "groups") renderGroupsDrawer();
     else if (state.mode === "prefecture") renderDrawerCards();
     if (state.activeDetailId === aid) updateDetailFavButton(aid);
   }
@@ -769,6 +968,9 @@
     const viewMaxX = (stageWidth - tx) / k;
     const viewMaxY = (stageHeight - ty) / k;
 
+    const activeGroup = getActiveGroupMapFilter();
+    const groupPrefCounts = activeGroup ? getGroupPrefCountMap(activeGroup) : null;
+
     // 3. Draw visible prefectures (frustum-culled!)
     for (let i = 0; i < state.prefItems.length; i++) {
       const item = state.prefItems[i];
@@ -793,14 +995,17 @@
           ctx.stroke(item.path2d);
         }
       } else {
-        const dimmed = state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion;
-        ctx.globalAlpha = dimmed ? 0.26 : 1;
+        const inGroup = !groupPrefCounts || groupPrefCounts.has(item.code);
+        const dimmed = (state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion) || !inGroup;
+        ctx.globalAlpha = dimmed ? 0.24 : 1;
         ctx.fillStyle = isHovered
           ? (REGION_HOVER_COLORS[item.meta.regionKey] || "#c9c2b5")
           : (REGION_COLORS[item.meta.regionKey] || "#d7d2c8");
         ctx.fill(item.path2d);
-        ctx.strokeStyle = isHovered ? "#c84b31" : "rgba(255, 255, 255, 0.92)";
-        ctx.lineWidth = (isHovered ? 2.1 : 1.0) / k;
+        ctx.strokeStyle = isHovered
+          ? "#c84b31"
+          : (groupPrefCounts && inGroup ? activeGroup.color : "rgba(255, 255, 255, 0.92)");
+        ctx.lineWidth = (isHovered ? 2.1 : (groupPrefCounts && inGroup ? 1.8 : 1.0)) / k;
         ctx.stroke(item.path2d);
         ctx.globalAlpha = 1;
       }
@@ -874,13 +1079,33 @@
         const sx = item.labelPos[0] * k + tx;
         const sy = item.labelPos[1] * k + ty;
         if (sx < -40 || sx > stageWidth + 40 || sy < 50 || sy > stageHeight + 30) continue;
-        const dimmed = state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion;
-        ctx.globalAlpha = dimmed ? 0.25 : 0.92;
+        const inGroup = !groupPrefCounts || groupPrefCounts.has(item.code);
+        const dimmed = (state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion) || !inGroup;
+        const labelTxt = prefShortName(item.meta);
+        ctx.globalAlpha = dimmed ? 0.22 : 0.92;
         ctx.lineWidth = 3;
         ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
-        ctx.strokeText(item.shortName, sx, sy);
+        ctx.strokeText(labelTxt, sx, sy);
         ctx.fillStyle = "#1b2d42";
-        ctx.fillText(item.shortName, sx, sy);
+        ctx.fillText(labelTxt, sx, sy);
+
+        if (groupPrefCounts && inGroup) {
+          const gCnt = groupPrefCounts.get(item.code);
+          const bx = sx;
+          const by = sy - 14;
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          ctx.arc(bx, by, 8.5, 0, Math.PI * 2);
+          ctx.fillStyle = activeGroup.color || "#c0392b";
+          ctx.fill();
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+          ctx.font = `800 9.5px "Segoe UI", sans-serif`;
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(String(gCnt), bx, by + 0.5);
+          ctx.font = `700 ${fontSize}px ${mapFont}`;
+        }
       }
       ctx.globalAlpha = 1;
 
@@ -929,11 +1154,19 @@
     ctx.textBaseline = "alphabetic";
     ctx.font = `700 ${compact ? 11 : 12.5}px ${titleFont}`;
     ctx.fillStyle = "#24476e";
-    ctx.fillText(compact ? "沖繩縣" : "沖繩縣 Okinawa", box.x + (compact ? 8 : 12), box.y + (compact ? 17 : 22));
+    ctx.fillText(
+      compact ? t("map.okinawaInsetTitleCompact") : t("map.okinawaInsetTitle"),
+      box.x + (compact ? 8 : 12),
+      box.y + (compact ? 17 : 22)
+    );
 
     ctx.font = `500 ${compact ? 9.5 : 10.5}px ${bodyFont}`;
     ctx.fillStyle = "#5b6d82";
-    ctx.fillText(compact ? `${okiCnt} 處景點 · 點擊` : `精選 ${okiCnt} 個景點 · 點擊放大`, box.x + (compact ? 8 : 12), box.y + (compact ? 29 : 37));
+    ctx.fillText(
+      compact ? t("map.okinawaInsetSubCompact", { n: okiCnt }) : t("map.okinawaInsetSub", { n: okiCnt }),
+      box.x + (compact ? 8 : 12),
+      box.y + (compact ? 29 : 37)
+    );
 
     if (state.okinawaInsetPath) {
       ctx.fillStyle = isHovered ? REGION_HOVER_COLORS.kyushu : REGION_COLORS.kyushu;
@@ -1198,11 +1431,12 @@
     el.regionBar.classList.add("fade-out");
     el.btnBackJapan.classList.remove("hidden");
     el.btnFavorites.classList.remove("active");
+    if (el.btnGroups) el.btnGroups.classList.remove("active");
     if (el.searchWrap) el.searchWrap.classList.remove("mobile-open");
 
     const hasRemoteIslands = Array.isArray(pref.excludeCodesInFit) && pref.excludeCodesInFit.length > 0;
     el.btnToggleIslands.classList.toggle("hidden", !hasRemoteIslands);
-    el.btnToggleIslands.querySelector("span").textContent = "含離島全景";
+    el.btnToggleIslands.querySelector("span").textContent = t("map.includeIslands");
 
     // Lazy-load ONLY this prefecture's sub-administrative districts (cached in memory)
     await ensurePrefectureMunisLoaded(prefCode);
@@ -1217,7 +1451,7 @@
     if (initialMuniCode) {
       selectMunicipality(initialMuniCode, { panToMuni: false });
     } else {
-      el.mapHintText.textContent = `已放大「${pref.nameZh}」— 點擊地圖上任一子行政區顯示景點字卡（橘色標記代表收錄精選景點）`;
+      el.mapHintText.textContent = t("map.hintPref", { name: prefName(pref) });
     }
     scheduleRender();
   }
@@ -1268,7 +1502,7 @@
     scheduleRender();
 
     const mName = formatMuniName(m.props, muniCode);
-    el.mapHintText.textContent = `已選取「${mName}」— 點擊右側景點字卡可進入完整說明頁面與相簿`;
+    el.mapHintText.textContent = t("map.hintMuni", { name: mName });
   }
 
   /* -------------------- Return to Nationwide View -------------------- */
@@ -1286,6 +1520,7 @@
     el.btnBackJapan.classList.add("hidden");
     el.btnToggleIslands.classList.add("hidden");
     el.btnFavorites.classList.remove("active");
+    if (el.btnGroups) el.btnGroups.classList.remove("active");
     closeDrawer();
 
     updateBreadcrumb();
@@ -1295,7 +1530,7 @@
       setRegionFilter(state.activeRegion);
     }
 
-    el.mapHintText.textContent = "點選任一都道府縣放大檢視子行政區，滾輪可自由縮放拖曳";
+    el.mapHintText.textContent = t("map.hintJapan");
     scheduleRender();
   }
 
@@ -1454,24 +1689,26 @@
       const p = state.prefByCode.get(hit.code);
       if (!p) return "";
       const cnt = getAttractionsByPref(p.code).length;
+      const pTitle = prefName(p);
+      const subJa = p.nameJa && p.nameJa !== pTitle ? ` <span class="tt-ja">${escapeHtml(p.nameJa)}</span>` : "";
       return `
-        <div class="tt-title">${escapeHtml(p.nameZh)} <span class="tt-ja">${escapeHtml(p.nameJa)}</span></div>
-        <div class="tt-sub">${escapeHtml(p.tagline)}</div>
-        <div class="tt-badge">精選 ${cnt} 個景點 · 點擊放大探索</div>
+        <div class="tt-title">${escapeHtml(pTitle)}${subJa}</div>
+        <div class="tt-sub">${escapeHtml(prefTagline(p))}</div>
+        <div class="tt-badge">${escapeHtml(t("map.tooltipPrefBadge", { n: cnt }))}</div>
       `;
     }
     if (hit.type === "pin") {
       return `
         <div class="tt-title">${escapeHtml(hit.pin.name)}</div>
-        <div class="tt-badge">★ ${hit.pin.count} 個景點字卡 · 點擊查看</div>
+        <div class="tt-badge">${escapeHtml(t("map.tooltipMuniBadge", { n: hit.pin.count }))}</div>
       `;
     }
     if (hit.type === "muni") {
       const name = formatMuniName(hit.muni.props, hit.code);
       const cnt = getAttractionsByMuni(hit.code).length;
       const badge = cnt
-        ? `<div class="tt-badge">★ ${cnt} 個景點字卡 · 點擊查看</div>`
-        : `<div class="tt-badge muted">點擊探索 / 新增自訂景點</div>`;
+        ? `<div class="tt-badge">${escapeHtml(t("map.tooltipMuniBadge", { n: cnt }))}</div>`
+        : `<div class="tt-badge muted">${escapeHtml(t("map.tooltipMuniEmpty"))}</div>`;
       return `<div class="tt-title">${escapeHtml(name)}</div>${badge}`;
     }
     return "";
@@ -1490,15 +1727,23 @@
   /* -------------------- Breadcrumb -------------------- */
   function updateBreadcrumb() {
     const parts = [];
-    parts.push(`<button class="crumb-btn${state.mode === "japan" ? " active" : ""}" data-crumb="japan">全日本 47 都道府縣</button>`);
+    parts.push(`<button class="crumb-btn${state.mode === "japan" ? " active" : ""}" data-crumb="japan">${escapeHtml(t("breadcrumb.japan"))}</button>`);
 
     if (state.mode === "favorites") {
       parts.push(`<span class="crumb-sep">›</span>`);
-      parts.push(`<button class="crumb-btn active">我的收藏景點</button>`);
+      parts.push(`<button class="crumb-btn active">${escapeHtml(t("breadcrumb.favorites"))}</button>`);
+    } else if (state.mode === "groups") {
+      parts.push(`<span class="crumb-sep">›</span>`);
+      const activeGrp = state.selectedGroupId ? state.groups.find((g) => g.id === state.selectedGroupId) : null;
+      parts.push(`<button class="crumb-btn${!activeGrp ? " active" : ""}" data-crumb="groups">${escapeHtml(t("breadcrumb.groups"))}</button>`);
+      if (activeGrp) {
+        parts.push(`<span class="crumb-sep">›</span>`);
+        parts.push(`<button class="crumb-btn active">${escapeHtml(activeGrp.name)}</button>`);
+      }
     } else if (state.selectedPrefCode) {
       const pref = state.prefByCode.get(state.selectedPrefCode);
       parts.push(`<span class="crumb-sep">›</span>`);
-      parts.push(`<button class="crumb-btn${!state.selectedMuniCode ? " active" : ""}" data-crumb="pref">${escapeHtml(pref.nameZh)}</button>`);
+      parts.push(`<button class="crumb-btn${!state.selectedMuniCode ? " active" : ""}" data-crumb="pref">${escapeHtml(prefName(pref))}</button>`);
 
       if (state.selectedMuniCode) {
         const m = state.muniItemByCode.get(state.selectedMuniCode);
@@ -1511,6 +1756,12 @@
     el.breadcrumb.innerHTML = parts.join("");
     el.breadcrumb.querySelectorAll("[data-crumb='japan']").forEach((b) =>
       b.addEventListener("click", returnToJapan)
+    );
+    el.breadcrumb.querySelectorAll("[data-crumb='groups']").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.selectedGroupId = null;
+        renderGroupsDrawer();
+      })
     );
     el.breadcrumb.querySelectorAll("[data-crumb='pref']").forEach((b) =>
       b.addEventListener("click", () => {
@@ -1534,24 +1785,24 @@
     if (sheetState === "peek") {
       el.drawer.classList.add("peek");
       el.app.classList.add("mobile-sheet-peek");
-      if (el.btnSheetExpand) el.btnSheetExpand.textContent = "展開全部";
+      if (el.btnSheetExpand) el.btnSheetExpand.textContent = t("drawer.sheetExpand");
       if (el.btnSheetPeek) {
-        el.btnSheetPeek.textContent = "展開列表";
+        el.btnSheetPeek.textContent = t("drawer.sheetShowList");
         el.btnSheetPeek.classList.add("accent");
       }
     } else if (sheetState === "expanded") {
       el.drawer.classList.add("expanded");
       el.app.classList.add("mobile-sheet-expanded");
-      if (el.btnSheetExpand) el.btnSheetExpand.textContent = "恢復半屏";
+      if (el.btnSheetExpand) el.btnSheetExpand.textContent = t("drawer.sheetHalf");
       if (el.btnSheetPeek) {
-        el.btnSheetPeek.textContent = "收合看地圖";
+        el.btnSheetPeek.textContent = t("drawer.sheetPeek");
         el.btnSheetPeek.classList.remove("accent");
       }
     } else {
       el.app.classList.add("mobile-sheet-open");
-      if (el.btnSheetExpand) el.btnSheetExpand.textContent = "展開全部";
+      if (el.btnSheetExpand) el.btnSheetExpand.textContent = t("drawer.sheetExpand");
       if (el.btnSheetPeek) {
-        el.btnSheetPeek.textContent = "收合看地圖";
+        el.btnSheetPeek.textContent = t("drawer.sheetPeek");
         el.btnSheetPeek.classList.remove("accent");
       }
     }
@@ -1574,9 +1825,12 @@
     const pref = state.prefByCode.get(state.selectedPrefCode);
     if (!pref) return;
 
-    el.drawerKicker.textContent = `${pref.region}地區 · 縣廳 ${pref.capital}`;
-    el.drawerTitle.textContent = `${pref.nameZh}`;
-    el.drawerSubtitle.textContent = pref.tagline;
+    el.drawerKicker.textContent = t("drawer.prefHeader", {
+      region: prefRegion(pref),
+      capital: prefCapital(pref),
+    });
+    el.drawerTitle.textContent = prefName(pref);
+    el.drawerSubtitle.textContent = prefTagline(pref);
     el.districtStrip.classList.remove("hidden");
 
     renderDistrictChips();
@@ -1592,14 +1846,16 @@
         const m = state.muniItemByCode.get(a.municipalityCode);
         groups.set(a.municipalityCode, {
           code: a.municipalityCode,
-          name: m ? formatMuniName(m.props, a.municipalityCode) : a.municipalityName,
+          name: m ? formatMuniName(m.props, a.municipalityCode) : attrMuni(a),
           count: 0,
         });
       }
       groups.get(a.municipalityCode).count += 1;
     }
 
-    el.btnShowAllPref.textContent = state.selectedMuniCode ? `檢視全縣 (${prefAtts.length})` : `全縣共 ${prefAtts.length} 處`;
+    el.btnShowAllPref.textContent = state.selectedMuniCode
+      ? t("drawer.viewAllPref", { n: prefAtts.length })
+      : t("drawer.allPrefCount", { n: prefAtts.length });
 
     el.districtChips.innerHTML = Array.from(groups.values())
       .map(
@@ -1631,9 +1887,9 @@
         el.drawerBody.innerHTML = `
           <div class="guide-card">
             <div class="guide-icon">🗺️</div>
-            <h4>「${escapeHtml(mName)}」目前尚未收錄預設景點</h4>
-            <p>您可以點選地圖上有橘色標記的子行政區瀏覽精選景點，或立即新增您私藏的旅遊景點與相片到此行政區！</p>
-            <button class="primary-btn" id="btn-empty-add">＋ 新增景點至 ${escapeHtml(mName)}</button>
+            <h4>${escapeHtml(t("drawer.muniEmptyTitle", { name: mName }))}</h4>
+            <p>${escapeHtml(t("drawer.muniEmptyDesc"))}</p>
+            <button class="primary-btn" id="btn-empty-add">${escapeHtml(t("drawer.muniEmptyAddBtn", { name: mName }))}</button>
           </div>
         `;
         document.getElementById("btn-empty-add").addEventListener("click", () =>
@@ -1644,8 +1900,8 @@
 
       el.drawerBody.innerHTML = `
         <div class="drawer-section-bar">
-          <h3>📍 ${escapeHtml(mName)} 景點字卡（${list.length}）</h3>
-          <button class="small-action-btn" id="btn-muni-add">＋ 新增景點</button>
+          <h3>${escapeHtml(t("drawer.muniListHeading", { name: mName, n: list.length }))}</h3>
+          <button class="small-action-btn" id="btn-muni-add">${escapeHtml(t("drawer.muniAddBtn"))}</button>
         </div>
         ${list.map((a) => buildCardHtml(a)).join("")}
       `;
@@ -1658,10 +1914,10 @@
       const list = getAttractionsByPref(state.selectedPrefCode);
       el.drawerBody.innerHTML = `
         <div class="drawer-section-bar">
-          <h3>✨ ${escapeHtml(pref.nameZh)} 全縣精選景點（${list.length}）</h3>
+          <h3>${escapeHtml(t("drawer.prefListHeading", { name: prefName(pref), n: list.length }))}</h3>
         </div>
         <p style="font-size:12.5px;color:var(--ink-muted);margin-top:-6px;line-height:1.5;">
-          點選左側地圖上任一子行政區可篩選該區景點字卡，或直接點選下方任一字卡瀏覽完整景點說明與相簿。
+          ${escapeHtml(t("drawer.prefListTip"))}
         </p>
         ${list.map((a) => buildCardHtml(a)).join("")}
       `;
@@ -1673,9 +1929,10 @@
     state.mode = "favorites";
     el.app.classList.add("in-subview");
     el.btnFavorites.classList.add("active");
-    el.drawerKicker.textContent = "MY TRAVEL WISHLIST";
-    el.drawerTitle.textContent = "我的收藏景點";
-    el.drawerSubtitle.textContent = `已收藏 ${state.favorites.size} 個日本必訪景點`;
+    if (el.btnGroups) el.btnGroups.classList.remove("active");
+    el.drawerKicker.textContent = t("favorites.kicker");
+    el.drawerTitle.textContent = t("favorites.title");
+    el.drawerSubtitle.textContent = t("favorites.subtitle", { n: state.favorites.size });
     el.districtStrip.classList.add("hidden");
     openDrawer();
     updateBreadcrumb();
@@ -1685,8 +1942,8 @@
       el.drawerBody.innerHTML = `
         <div class="guide-card">
           <div class="guide-icon">❤️</div>
-          <h4>尚未收藏任何景點</h4>
-          <p>在地圖中探索各都道府縣與子行政區，點擊景點字卡上的愛心即可加入您的專屬日本旅行清單！</p>
+          <h4>${escapeHtml(t("favorites.emptyTitle"))}</h4>
+          <p>${escapeHtml(t("favorites.emptyDesc"))}</p>
         </div>
       `;
       return;
@@ -1696,36 +1953,62 @@
     bindCardEvents(el.drawerBody);
   }
 
-  function buildCardHtml(att, showPref = false) {
+  function buildCardHtml(att, showPref = false, groupIdForRemove = null) {
     const imgs = getAttractionImages(att);
     const cover = imgs[0];
     const isFav = state.favorites.has(att.id);
+    const inGroups = getGroupsContainingAttraction(att.id);
     const pref = state.prefByCode.get(att.prefCode);
-    const locLabel = showPref && pref ? `${pref.nameZh} · ${att.municipalityName}` : att.municipalityName;
+    const aName = attrName(att);
+    const aSub = attrSubName(att);
+    const aMuni = attrMuni(att);
+    const aCat = attrCategory(att.category);
+    const aTagline = attrTagline(att);
+    const locLabel = showPref && pref ? `${prefName(pref)} · ${aMuni}` : aMuni;
+    const grpTitle = inGroups.length ? t("groups.inGroupsCount", { n: inGroups.length }) : t("groups.addToGroup");
+
+    const groupFooterHtml = groupIdForRemove
+      ? `
+        <div class="group-remove-row">
+          <button type="button" class="group-jump-btn" data-jump-aid="${escapeHtml(att.id)}">📍 ${escapeHtml(t("groups.showOnMap"))}</button>
+          <button type="button" class="group-remove-btn" data-remove-gid="${escapeHtml(groupIdForRemove)}" data-remove-aid="${escapeHtml(att.id)}">${escapeHtml(t("groups.removeFromGroup"))}</button>
+        </div>
+      `
+      : `
+        <div class="card-footer-cta">
+          <span>${escapeHtml(t("drawer.cardCta"))}</span>
+          <span>→</span>
+        </div>
+      `;
 
     return `
       <div class="attraction-card" data-aid="${escapeHtml(att.id)}">
         <div class="card-media">
-          ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(att.name)}" loading="lazy" decoding="async" />` : `<div class="card-placeholder">🗾</div>`}
+          ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(aName)}" loading="lazy" decoding="async" />` : `<div class="card-placeholder">🗾</div>`}
           <div class="card-top-badges">
-            <span class="cat-badge">${escapeHtml(att.category)}</span>
-            <button class="card-fav-btn${isFav ? " active" : ""}" data-fav-aid="${escapeHtml(att.id)}" title="${isFav ? "取消收藏" : "加入收藏"}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 21s-7-4.5-9.5-9C.8 8.7 2.8 5 6.5 5c2.1 0 3.7 1.1 4.5 2.5C11.8 6.1 13.4 5 15.5 5 19.2 5 21.2 8.7 19.5 12c-2.5 4.5-7.5 9-7.5 9z"></path>
-              </svg>
-            </button>
+            <span class="cat-badge">${escapeHtml(aCat)}</span>
+            <div class="card-action-btns">
+              <button class="card-group-btn${inGroups.length ? " active" : ""}" data-group-aid="${escapeHtml(att.id)}" title="${escapeHtml(grpTitle)}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                </svg>
+                ${inGroups.length ? `<span>${inGroups.length}</span>` : ""}
+              </button>
+              <button class="card-fav-btn${isFav ? " active" : ""}" data-fav-aid="${escapeHtml(att.id)}" title="${escapeHtml(isFav ? t("drawer.favRemoveTitle") : t("drawer.favAddTitle"))}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 21s-7-4.5-9.5-9C.8 8.7 2.8 5 6.5 5c2.1 0 3.7 1.1 4.5 2.5C11.8 6.1 13.4 5 15.5 5 19.2 5 21.2 8.7 19.5 12c-2.5 4.5-7.5 9-7.5 9z"></path>
+                </svg>
+              </button>
+            </div>
           </div>
-          <span class="card-photo-count">📷 ${imgs.length} 張相片</span>
+          <span class="card-photo-count">${escapeHtml(t("drawer.photoCount", { n: imgs.length }))}</span>
         </div>
         <div class="card-body">
           <div class="card-loc">${escapeHtml(locLabel)}</div>
-          <h4 class="card-title">${escapeHtml(att.name)}</h4>
-          <div class="card-ja">${escapeHtml(att.nameJa)}</div>
-          <p class="card-tagline">${escapeHtml(att.tagline)}</p>
-          <div class="card-footer-cta">
-            <span>查看完整說明與其他圖片</span>
-            <span>→</span>
-          </div>
+          <h4 class="card-title">${escapeHtml(aName)}</h4>
+          ${aSub ? `<div class="card-ja">${escapeHtml(aSub)}</div>` : ""}
+          <p class="card-tagline">${escapeHtml(aTagline)}</p>
+          ${groupFooterHtml}
         </div>
       </div>
     `;
@@ -1741,6 +2024,34 @@
         toggleFavorite(btn.dataset.favAid);
       });
     });
+    container.querySelectorAll(".card-group-btn").forEach((btn) => {
+      btn.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        openGroupPickerModal(btn.dataset.groupAid);
+      });
+    });
+    container.querySelectorAll(".group-jump-btn").forEach((btn) => {
+      btn.addEventListener("click", async (evt) => {
+        evt.stopPropagation();
+        const att = allAttractions().find((a) => a.id === btn.dataset.jumpAid);
+        if (att) {
+          await selectPrefecture(att.prefCode, att.municipalityCode);
+        }
+      });
+    });
+    container.querySelectorAll(".group-remove-btn").forEach((btn) => {
+      btn.addEventListener("click", async (evt) => {
+        evt.stopPropagation();
+        const gid = btn.dataset.removeGid;
+        const aid = btn.dataset.removeAid;
+        const grp = state.groups.find((g) => g.id === gid);
+        if (!grp || !window.FirebaseClient) return;
+        const nextIds = grp.attractionIds.filter((id) => id !== aid);
+        await window.FirebaseClient.setGroupAttractions(gid, nextIds).catch((err) => {
+          console.error(err);
+        });
+      });
+    });
   }
 
   /* -------------------- Attraction Detail Page -------------------- */
@@ -1751,15 +2062,18 @@
     state.activeDetailId = aid;
     const pref = state.prefByCode.get(att.prefCode);
     const imgs = getAttractionImages(att);
+    const aName = attrName(att);
+    const aSub = attrSubName(att);
 
-    el.detailLocation.textContent = `${pref ? pref.nameZh : ""} › ${att.municipalityName}`;
-    el.detailCategory.textContent = att.category;
-    el.detailName.textContent = att.name;
-    el.detailNameJa.textContent = att.nameJa;
+    el.detailLocation.textContent = `${pref ? prefName(pref) : ""} › ${attrMuni(att)}`;
+    el.detailCategory.textContent = attrCategory(att.category);
+    el.detailName.textContent = aName;
+    el.detailNameJa.textContent = aSub;
+    el.detailNameJa.style.display = aSub ? "" : "none";
 
     if (imgs.length) {
       el.detailHeroImg.src = imgs[0];
-      el.detailHeroImg.alt = att.name;
+      el.detailHeroImg.alt = aName;
       el.detailHeroImg.style.display = "block";
       el.btnHeroLightbox.classList.remove("hidden");
     } else {
@@ -1767,10 +2081,10 @@
       el.btnHeroLightbox.classList.add("hidden");
     }
 
-    const paras = String(att.description || "").split(/\n+/).filter(Boolean);
+    const paras = String(attrDesc(att) || "").split(/\n+/).filter(Boolean);
     el.detailDescription.innerHTML = paras.map((p) => `<p>${escapeHtml(p)}</p>`).join("");
 
-    const hl = Array.isArray(att.highlights) ? att.highlights : [];
+    const hl = attrHighlights(att);
     if (hl.length) {
       el.detailHighlightsSection.classList.remove("hidden");
       el.detailHighlights.innerHTML = hl.map((h) => `<li>${escapeHtml(h)}</li>`).join("");
@@ -1778,12 +2092,13 @@
       el.detailHighlightsSection.classList.add("hidden");
     }
 
-    el.detailAccess.textContent = att.access || "依當地交通資訊";
-    el.detailSeason.textContent = att.bestSeason || "四季皆宜";
-    el.detailHours.textContent = att.hours || "依現場公告";
+    el.detailAccess.textContent = attrAccess(att) || t("detail.fallbackAccess");
+    el.detailSeason.textContent = attrBestSeason(att) || t("detail.fallbackSeason");
+    el.detailHours.textContent = attrHours(att) || t("detail.fallbackHours");
 
     renderDetailGallery(att, imgs);
     updateDetailFavButton(aid);
+    updateDetailGroupButton(aid);
     el.btnDetailDelete.classList.toggle("hidden", !att.isCustom);
 
     el.detailBackdrop.classList.remove("hidden");
@@ -1791,35 +2106,48 @@
   }
 
   function renderDetailGallery(att, imgs) {
+    const aName = attrName(att);
     if (!imgs.length) {
-      el.detailGalleryCount.textContent = "尚無相片";
-      el.detailGallery.innerHTML = `<p style="color:var(--ink-muted);font-size:13px;">點擊右上角「＋ 新增我的相片」可從電腦匯入景點圖片。</p>`;
+      el.detailGalleryCount.textContent = t("detail.galleryEmpty");
+      el.detailGallery.innerHTML = `<p style="color:var(--ink-muted);font-size:13px;">${escapeHtml(t("detail.galleryEmptyHint"))}</p>`;
       return;
     }
 
     const otherCount = Math.max(0, imgs.length - 1);
-    el.detailGalleryCount.textContent = `共 ${imgs.length} 張相片（含 ${otherCount} 張其他視角圖片，點擊可放大）`;
+    el.detailGalleryCount.textContent = t("detail.galleryCount", { total: imgs.length, other: otherCount });
 
     el.detailGallery.innerHTML = imgs
       .map(
         (src, idx) => `
           <div class="gallery-tile" data-idx="${idx}">
-            <img src="${escapeHtml(src)}" alt="${escapeHtml(att.name)} 實景圖 ${idx + 1}" loading="lazy" decoding="async" />
-            <span class="gallery-tile-index">${idx === 0 ? "封面主圖" : `實景圖 ${idx + 1}`}</span>
+            <img src="${escapeHtml(src)}" alt="${escapeHtml(aName)} ${idx + 1}" loading="lazy" decoding="async" />
+            <span class="gallery-tile-index">${escapeHtml(idx === 0 ? t("detail.coverLabel") : t("detail.photoLabel", { n: idx + 1 }))}</span>
           </div>
         `
       )
       .join("");
 
     el.detailGallery.querySelectorAll(".gallery-tile").forEach((tile) => {
-      tile.addEventListener("click", () => openLightbox(imgs, att.name, Number(tile.dataset.idx)));
+      tile.addEventListener("click", () => openLightbox(imgs, aName, Number(tile.dataset.idx)));
     });
   }
 
   function updateDetailFavButton(aid) {
     const isFav = state.favorites.has(aid);
     el.btnDetailFav.classList.toggle("fav-active", isFav);
-    el.btnDetailFav.querySelector("span").textContent = isFav ? "已收藏" : "收藏景點";
+    el.btnDetailFav.querySelector("span").textContent = isFav ? t("detail.favAdded") : t("detail.favAdd");
+  }
+
+  function updateDetailGroupButton(aid) {
+    if (!el.btnDetailGroup) return;
+    const inGroups = getGroupsContainingAttraction(aid);
+    el.btnDetailGroup.classList.toggle("group-active", inGroups.length > 0);
+    const sp = el.btnDetailGroup.querySelector("span");
+    if (sp) {
+      sp.textContent = inGroups.length > 0
+        ? t("groups.inGroupsCount", { n: inGroups.length })
+        : t("groups.addToGroup");
+    }
   }
 
   function closeAttractionDetail() {
@@ -1892,6 +2220,480 @@
     el.customBackdrop.classList.add("hidden");
   }
 
+  /* -------------------- Google Auth & Personal Groups -------------------- */
+  function getGroupsContainingAttraction(aid) {
+    return state.groups.filter((g) => Array.isArray(g.attractionIds) && g.attractionIds.includes(aid));
+  }
+
+  function getActiveGroupMapFilter() {
+    if (!state.activeGroupMapFilterId) return null;
+    return state.groups.find((g) => g.id === state.activeGroupMapFilterId) || null;
+  }
+
+  function getGroupPrefCountMap(group) {
+    const counts = new Map();
+    if (!group || !Array.isArray(group.attractionIds)) return counts;
+    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+    for (const aid of group.attractionIds) {
+      const a = attById.get(aid);
+      if (!a) continue;
+      counts.set(a.prefCode, (counts.get(a.prefCode) || 0) + 1);
+    }
+    return counts;
+  }
+
+  function updateGroupFilterBanner() {
+    if (!el.groupFilterBanner) return;
+    const grp = getActiveGroupMapFilter();
+    if (!grp) {
+      el.groupFilterBanner.classList.add("hidden");
+      return;
+    }
+    el.gfbDot.style.background = grp.color || "#c0392b";
+    el.gfbText.textContent = t("groups.mapFilterBanner", {
+      name: grp.name,
+      n: grp.attractionIds.length,
+    });
+    el.groupFilterBanner.classList.remove("hidden");
+  }
+
+  function setGroupMapFilter(groupId) {
+    state.activeGroupMapFilterId = groupId || null;
+    updateGroupFilterBanner();
+    if (groupId) {
+      if (state.mode === "prefecture") {
+        state.mode = "groups";
+        state.selectedPrefCode = null;
+        state.selectedMuniCode = null;
+        el.btnBackJapan.classList.add("hidden");
+        el.btnToggleIslands.classList.add("hidden");
+      }
+      resetToJapanCamera(320);
+    }
+    if (state.mode === "groups") renderGroupsDrawer();
+    scheduleRender();
+  }
+
+  function updateGroupsCount() {
+    if (el.groupsCount) {
+      el.groupsCount.textContent = String(state.groups.length);
+    }
+  }
+
+  function updateAuthUI() {
+    const user = state.user;
+    if (!el.btnAuthSignIn || !el.btnAuthProfile) return;
+    if (user) {
+      el.btnAuthSignIn.classList.add("hidden");
+      el.btnAuthProfile.classList.remove("hidden");
+      const fallbackAvatar = "data:image/svg+xml," + encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="20" fill="#24476e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="18" font-family="sans-serif">${(user.displayName || user.email || "G").slice(0, 1).toUpperCase()}</text></svg>`
+      );
+      const photo = user.photoURL || fallbackAvatar;
+      el.authAvatar.src = photo;
+      el.authDdAvatar.src = photo;
+      const shortName = (user.displayName || user.email || "").split(/\s+/)[0];
+      el.authProfileName.textContent = shortName || t("auth.signedInAs");
+      el.authDdName.textContent = user.displayName || t("auth.signedInAs");
+      el.authDdEmail.textContent = user.email || "";
+    } else {
+      el.btnAuthSignIn.classList.remove("hidden");
+      el.btnAuthProfile.classList.add("hidden");
+      if (el.authDropdown) el.authDropdown.classList.add("hidden");
+    }
+  }
+
+  function openAuthModal(opts = {}) {
+    if (!el.authModalBackdrop) return;
+    state.pendingGroupAttractionId = opts.pendingAttractionId || null;
+    state.pendingOpenGroupsAfterSignIn = Boolean(opts.openGroupsAfter);
+    if (el.authErrorMsg) {
+      el.authErrorMsg.textContent = "";
+      el.authErrorMsg.classList.add("hidden");
+    }
+    const isWebView = window.FirebaseClient && window.FirebaseClient.isInAppWebView();
+    if (el.authWebviewWarning) {
+      el.authWebviewWarning.classList.toggle("hidden", !isWebView);
+    }
+    el.authModalBackdrop.classList.remove("hidden");
+  }
+
+  function closeAuthModal() {
+    if (!el.authModalBackdrop) return;
+    el.authModalBackdrop.classList.add("hidden");
+    state.pendingGroupAttractionId = null;
+    state.pendingOpenGroupsAfterSignIn = false;
+  }
+
+  async function handleGoogleSignIn() {
+    if (!window.FirebaseClient) return;
+    if (el.authErrorMsg) el.authErrorMsg.classList.add("hidden");
+    el.btnGoogleContinue.disabled = true;
+    el.btnGoogleContinueText.textContent = t("auth.signingIn");
+    try {
+      await window.FirebaseClient.signInWithGoogle();
+      const pendingAid = state.pendingGroupAttractionId;
+      const openGroups = state.pendingOpenGroupsAfterSignIn;
+      closeAuthModal();
+      if (pendingAid) {
+        openGroupPickerModal(pendingAid);
+      } else if (openGroups) {
+        renderGroupsDrawer();
+      }
+    } catch (err) {
+      const code = (err && err.code) || "";
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+        // User dismissed popup voluntarily — no scary error banner
+      } else {
+        let msg = t("auth.errorGeneric", { msg: (err && err.message) || code || "Unknown error" });
+        if (code === "auth/popup-blocked") msg = t("auth.popupBlocked");
+        else if (code === "auth/unauthorized-domain") msg = t("auth.unauthorizedDomain");
+        if (el.authErrorMsg) {
+          el.authErrorMsg.textContent = msg;
+          el.authErrorMsg.classList.remove("hidden");
+        }
+      }
+    } finally {
+      el.btnGoogleContinue.disabled = false;
+      el.btnGoogleContinueText.textContent = t("auth.continueGoogle");
+    }
+  }
+
+  function renderGroupsDrawer() {
+    state.mode = "groups";
+    el.app.classList.add("in-subview");
+    el.btnFavorites.classList.remove("active");
+    if (el.btnGroups) el.btnGroups.classList.add("active");
+    el.districtStrip.classList.add("hidden");
+    openDrawer();
+    updateBreadcrumb();
+
+    if (!state.user) {
+      el.drawerKicker.textContent = "GOOGLE ACCOUNT";
+      el.drawerTitle.textContent = t("groups.drawerTitle");
+      el.drawerSubtitle.textContent = t("groups.drawerSubtitle");
+      el.drawerBody.innerHTML = `
+        <div class="guide-card">
+          <div class="guide-icon">🗂️</div>
+          <h4>${escapeHtml(t("groups.loginRequiredTitle"))}</h4>
+          <p>${escapeHtml(t("groups.loginRequiredSub"))}</p>
+          <button type="button" class="google-cta-btn" id="btn-groups-signin-cta">
+            <svg class="google-g-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.44c-.28 1.48-1.12 2.74-2.38 3.58v2.98h3.85c2.25-2.07 3.58-5.13 3.58-8.8z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.85-2.98c-1.07.72-2.44 1.15-4.08 1.15-3.14 0-5.8-2.12-6.75-4.97H1.27v3.08C3.24 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.25 14.29A7.22 7.22 0 0 1 4.87 12c0-.8.14-1.57.38-2.29V6.63H1.27A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.27 5.37l3.98-3.08z"/>
+              <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.31 0 3.24 2.7 1.27 6.63l3.98 3.08c.95-2.85 3.61-4.96 6.75-4.96z"/>
+            </svg>
+            <span>${escapeHtml(t("auth.continueGoogle"))}</span>
+          </button>
+        </div>
+      `;
+      const cta = document.getElementById("btn-groups-signin-cta");
+      if (cta) cta.addEventListener("click", () => openAuthModal({ openGroupsAfter: true }));
+      return;
+    }
+
+    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+    const selectedGroup = state.selectedGroupId
+      ? state.groups.find((g) => g.id === state.selectedGroupId)
+      : null;
+
+    if (selectedGroup) {
+      const items = selectedGroup.attractionIds.map((id) => attById.get(id)).filter(Boolean);
+      const isFiltering = state.activeGroupMapFilterId === selectedGroup.id;
+      el.drawerKicker.textContent = t("groups.drawerTitle");
+      el.drawerTitle.textContent = selectedGroup.name;
+      el.drawerSubtitle.textContent = selectedGroup.note || t("groups.countSpots", { n: items.length });
+
+      const cardsHtml = items.length
+        ? items.map((a) => buildCardHtml(a, true, selectedGroup.id)).join("")
+        : `
+          <div class="guide-card">
+            <div class="guide-icon">✨</div>
+            <h4>${escapeHtml(t("groups.emptySpots"))}</h4>
+            <p>${escapeHtml(t("groups.emptySpotsSub"))}</p>
+          </div>
+        `;
+
+      el.drawerBody.innerHTML = `
+        <div class="group-detail-bar">
+          <button type="button" class="small-action-btn" id="btn-group-back">← ${escapeHtml(t("groups.backToList"))}</button>
+          <div class="group-detail-actions">
+            <button type="button" class="group-icon-btn" id="btn-group-map-filter">
+              ${escapeHtml(isFiltering ? t("groups.clearMapFilter") : t("groups.showOnMap"))}
+            </button>
+            <button type="button" class="group-icon-btn" id="btn-group-edit-cur">${escapeHtml(t("groups.rename"))}</button>
+          </div>
+        </div>
+        ${cardsHtml}
+      `;
+
+      document.getElementById("btn-group-back").addEventListener("click", () => {
+        state.selectedGroupId = null;
+        renderGroupsDrawer();
+      });
+      document.getElementById("btn-group-map-filter").addEventListener("click", () => {
+        setGroupMapFilter(isFiltering ? null : selectedGroup.id);
+      });
+      document.getElementById("btn-group-edit-cur").addEventListener("click", () => {
+        openGroupFormModal(selectedGroup);
+      });
+      bindCardEvents(el.drawerBody);
+      return;
+    }
+
+    // Groups List View
+    el.drawerKicker.textContent = t("auth.synced");
+    el.drawerTitle.textContent = t("groups.drawerTitle");
+    el.drawerSubtitle.textContent = t("groups.drawerSubtitle");
+
+    if (!state.groups.length) {
+      el.drawerBody.innerHTML = `
+        <div class="guide-card">
+          <div class="guide-icon">🗺️</div>
+          <h4>${escapeHtml(t("groups.emptyGroups"))}</h4>
+          <p>${escapeHtml(t("groups.emptyGroupsSub"))}</p>
+          <button type="button" class="primary-btn" id="btn-groups-create-empty">${escapeHtml(t("groups.createBtn"))}</button>
+        </div>
+      `;
+      document.getElementById("btn-groups-create-empty").addEventListener("click", () => openGroupFormModal(null));
+      return;
+    }
+
+    const listHtml = state.groups
+      .map((g) => {
+        const thumbs = g.attractionIds
+          .map((id) => attById.get(id))
+          .filter(Boolean)
+          .slice(0, 4)
+          .map((a) => getAttractionImages(a)[0])
+          .filter(Boolean);
+        return `
+          <div class="group-card" data-gid="${escapeHtml(g.id)}">
+            <div class="group-card-accent" style="background:${escapeHtml(g.color || "#c0392b")}"></div>
+            <div class="group-card-top">
+              <div class="group-card-title-row">
+                <span class="group-dot" style="background:${escapeHtml(g.color || "#c0392b")}"></span>
+                <div class="group-card-title">${escapeHtml(g.name)}</div>
+              </div>
+              <div class="group-card-actions">
+                <button type="button" class="group-icon-btn" data-edit-gid="${escapeHtml(g.id)}">${escapeHtml(t("groups.rename"))}</button>
+                <button type="button" class="group-icon-btn danger" data-del-gid="${escapeHtml(g.id)}">✕</button>
+              </div>
+            </div>
+            ${g.note ? `<div class="group-card-note">${escapeHtml(g.note)}</div>` : ""}
+            <div class="group-card-meta">
+              <span class="group-count-pill">${escapeHtml(t("groups.countSpots", { n: g.attractionIds.length }))}</span>
+              <div class="group-thumbs">
+                ${thumbs.map((src) => `<img src="${escapeHtml(src)}" alt="" loading="lazy" />`).join("")}
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    el.drawerBody.innerHTML = `
+      <div class="group-drawer-cta">
+        <button type="button" class="primary-btn" id="btn-groups-create" style="width:100%">${escapeHtml(t("groups.createBtn"))}</button>
+      </div>
+      ${listHtml}
+    `;
+
+    document.getElementById("btn-groups-create").addEventListener("click", () => openGroupFormModal(null));
+    el.drawerBody.querySelectorAll(".group-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        state.selectedGroupId = card.dataset.gid;
+        renderGroupsDrawer();
+      });
+    });
+    el.drawerBody.querySelectorAll("[data-edit-gid]").forEach((btn) => {
+      btn.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        const grp = state.groups.find((g) => g.id === btn.dataset.editGid);
+        if (grp) openGroupFormModal(grp);
+      });
+    });
+    el.drawerBody.querySelectorAll("[data-del-gid]").forEach((btn) => {
+      btn.addEventListener("click", async (evt) => {
+        evt.stopPropagation();
+        const grp = state.groups.find((g) => g.id === btn.dataset.delGid);
+        if (!grp || !window.FirebaseClient) return;
+        if (!confirm(t("groups.deleteConfirm", { name: grp.name }))) return;
+        if (state.activeGroupMapFilterId === grp.id) setGroupMapFilter(null);
+        if (state.selectedGroupId === grp.id) state.selectedGroupId = null;
+        await window.FirebaseClient.deleteGroup(grp.id).catch((err) => console.error(err));
+      });
+    });
+  }
+
+  function renderGroupColorSwatches() {
+    if (!el.gfColorRow) return;
+    const colors = (window.FirebaseClient && window.FirebaseClient.GROUP_COLORS) || [
+      "#c0392b", "#d35400", "#27ae60", "#2980b9", "#8e44ad", "#16a085", "#c2185b", "#5d6d7e",
+    ];
+    el.gfColorRow.innerHTML = colors
+      .map(
+        (c) => `<button type="button" class="color-swatch${c === state.editingGroupColor ? " active" : ""}" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`
+      )
+      .join("");
+    el.gfColorRow.querySelectorAll(".color-swatch").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.editingGroupColor = btn.dataset.color;
+        renderGroupColorSwatches();
+      });
+    });
+  }
+
+  function openGroupFormModal(groupObj) {
+    if (!state.user) {
+      openAuthModal({ openGroupsAfter: true });
+      return;
+    }
+    state.editingGroupId = groupObj ? groupObj.id : null;
+    state.editingGroupColor = (groupObj && groupObj.color) || "#c0392b";
+    el.groupFormTitle.textContent = groupObj ? t("groups.editTitle") : t("groups.createTitle");
+    el.gfName.value = groupObj ? groupObj.name : "";
+    el.gfNote.value = groupObj ? (groupObj.note || "") : "";
+    renderGroupColorSwatches();
+    el.groupFormBackdrop.classList.remove("hidden");
+    setTimeout(() => el.gfName.focus(), 40);
+  }
+
+  function closeGroupFormModal() {
+    state.editingGroupId = null;
+    el.groupFormBackdrop.classList.add("hidden");
+  }
+
+  function openGroupPickerModal(aid) {
+    if (!state.user) {
+      openAuthModal({ pendingAttractionId: aid });
+      return;
+    }
+    const att = allAttractions().find((a) => a.id === aid);
+    if (!att) return;
+    state.pickerAttractionId = aid;
+    el.gpAttractionName.textContent = attrName(att);
+    if (el.gpQuickInput) el.gpQuickInput.value = "";
+    renderGroupPickerList();
+    el.groupPickerBackdrop.classList.remove("hidden");
+  }
+
+  function closeGroupPickerModal() {
+    state.pickerAttractionId = null;
+    el.groupPickerBackdrop.classList.add("hidden");
+  }
+
+  function renderGroupPickerList() {
+    if (!el.gpList || !state.pickerAttractionId) return;
+    const aid = state.pickerAttractionId;
+    if (!state.groups.length) {
+      el.gpList.innerHTML = `<p style="font-size:13px;color:var(--ink-muted);text-align:center;padding:12px 0;">${escapeHtml(t("groups.emptyGroups"))}</p>`;
+      return;
+    }
+    el.gpList.innerHTML = state.groups
+      .map((g) => {
+        const checked = g.attractionIds.includes(aid);
+        return `
+          <label class="gp-item${checked ? " checked" : ""}" data-gp-gid="${escapeHtml(g.id)}">
+            <div class="gp-item-left">
+              <input type="checkbox" ${checked ? "checked" : ""} data-gp-check="${escapeHtml(g.id)}" />
+              <span class="group-dot" style="background:${escapeHtml(g.color || "#c0392b")}"></span>
+              <span class="gp-item-name">${escapeHtml(g.name)}</span>
+            </div>
+            <span class="gp-item-count">${escapeHtml(t("groups.countSpots", { n: g.attractionIds.length }))}</span>
+          </label>
+        `;
+      })
+      .join("");
+
+    el.gpList.querySelectorAll("[data-gp-check]").forEach((cb) => {
+      cb.addEventListener("change", async () => {
+        const gid = cb.dataset.gpCheck;
+        const grp = state.groups.find((g) => g.id === gid);
+        if (!grp || !window.FirebaseClient) return;
+        const set = new Set(grp.attractionIds);
+        if (cb.checked) set.add(aid);
+        else set.delete(aid);
+        await window.FirebaseClient.setGroupAttractions(gid, Array.from(set)).catch((err) => {
+          console.error(err);
+        });
+      });
+    });
+  }
+
+  function initFirebaseBridge() {
+    const attach = () => {
+      const fb = window.FirebaseClient;
+      if (!fb) return;
+
+      fb.onAuthChange((user) => {
+        state.user = user;
+        updateAuthUI();
+        if (user) {
+          if (state.mergedCloudFavsUid !== user.uid) {
+            state.mergedCloudFavsUid = user.uid;
+            fb.syncUserProfileAndFavorites(Array.from(state.favorites)).catch(() => {});
+          }
+        } else {
+          state.groups = [];
+          state.selectedGroupId = null;
+          state.mergedCloudFavsUid = null;
+          setGroupMapFilter(null);
+          updateGroupsCount();
+        }
+        if (state.mode === "groups") renderGroupsDrawer();
+        else if (state.mode === "prefecture") renderDrawerCards();
+        else if (state.mode === "favorites") renderFavoritesDrawer();
+        if (state.activeDetailId) updateDetailGroupButton(state.activeDetailId);
+      });
+
+      fb.onGroupsChange((groups) => {
+        state.groups = Array.isArray(groups) ? groups : [];
+        updateGroupsCount();
+        if (state.activeGroupMapFilterId && !state.groups.some((g) => g.id === state.activeGroupMapFilterId)) {
+          state.activeGroupMapFilterId = null;
+        }
+        updateGroupFilterBanner();
+        if (state.mode === "groups") renderGroupsDrawer();
+        else if (state.mode === "prefecture") renderDrawerCards();
+        else if (state.mode === "favorites") renderFavoritesDrawer();
+        if (state.activeDetailId) updateDetailGroupButton(state.activeDetailId);
+        if (state.pickerAttractionId && !el.groupPickerBackdrop.classList.contains("hidden")) {
+          renderGroupPickerList();
+        }
+        scheduleRender();
+      });
+
+      fb.onCloudFavoritesChange((cloudFavs) => {
+        if (!Array.isArray(cloudFavs)) return;
+        let changed = false;
+        for (const id of cloudFavs) {
+          if (!state.favorites.has(id)) {
+            state.favorites.add(id);
+            changed = true;
+          }
+        }
+        if (changed) {
+          updateFavCount();
+          if (state.mode === "favorites") renderFavoritesDrawer();
+          else if (state.mode === "prefecture") renderDrawerCards();
+          if (state.activeDetailId) updateDetailFavButton(state.activeDetailId);
+        }
+      });
+
+      fb.onSyncStatusChange((status) => {
+        if (!el.authDdSync) return;
+        const syncing = status === "syncing";
+        el.authDdSync.classList.toggle("syncing", syncing);
+        el.authDdSync.textContent = syncing ? t("auth.syncing") : t("auth.synced");
+      });
+    };
+
+    if (window.FirebaseClient) attach();
+    else window.addEventListener("firebase-client-ready", attach, { once: true });
+  }
+
   /* -------------------- Search -------------------- */
   function renderSearchDropdown(rawQuery) {
     const q = rawQuery.trim().toLowerCase();
@@ -1907,7 +2709,9 @@
           p.nameZh.toLowerCase().includes(q) ||
           p.nameJa.toLowerCase().includes(q) ||
           p.romaji.toLowerCase().includes(q) ||
-          p.region.toLowerCase().includes(q)
+          p.region.toLowerCase().includes(q) ||
+          prefName(p).toLowerCase().includes(q) ||
+          prefRegion(p).toLowerCase().includes(q)
       )
       .slice(0, 5);
 
@@ -1918,27 +2722,33 @@
           a.nameJa.toLowerCase().includes(q) ||
           a.municipalityName.toLowerCase().includes(q) ||
           a.category.toLowerCase().includes(q) ||
-          a.tagline.toLowerCase().includes(q)
+          a.tagline.toLowerCase().includes(q) ||
+          attrName(a).toLowerCase().includes(q) ||
+          attrMuni(a).toLowerCase().includes(q) ||
+          attrCategory(a.category).toLowerCase().includes(q) ||
+          attrTagline(a).toLowerCase().includes(q)
       )
       .slice(0, 8);
 
     if (!prefHits.length && !attHits.length) {
-      el.searchDropdown.innerHTML = `<div class="search-empty">找不到符合「${escapeHtml(rawQuery)}」的縣市或景點</div>`;
+      el.searchDropdown.innerHTML = `<div class="search-empty">${escapeHtml(t("search.noResults", { query: rawQuery }))}</div>`;
       el.searchDropdown.classList.remove("hidden");
       return;
     }
 
     const html = [];
     if (prefHits.length) {
-      html.push(`<div class="search-group-title">都道府縣</div>`);
+      html.push(`<div class="search-group-title">${escapeHtml(t("search.groupPrefectures"))}</div>`);
       for (const p of prefHits) {
         const cnt = getAttractionsByPref(p.code).length;
+        const pTitle = prefName(p);
+        const pSubJa = p.nameJa && p.nameJa !== pTitle ? ` <span style="opacity:.6;font-weight:400">${escapeHtml(p.nameJa)}</span>` : "";
         html.push(`
           <button class="search-item" data-search-pref="${p.code}">
-            <div class="search-badge-pref">${escapeHtml(p.region.slice(0, 2))}</div>
+            <div class="search-badge-pref">${escapeHtml(prefRegion(p).slice(0, 2))}</div>
             <div class="search-item-info">
-              <div class="search-item-title">${escapeHtml(p.nameZh)} <span style="opacity:.6;font-weight:400">${escapeHtml(p.nameJa)}</span></div>
-              <div class="search-item-sub">${escapeHtml(p.tagline)} · ${cnt} 處景點</div>
+              <div class="search-item-title">${escapeHtml(pTitle)}${pSubJa}</div>
+              <div class="search-item-sub">${escapeHtml(t("search.prefSub", { tagline: prefTagline(p), n: cnt }))}</div>
             </div>
           </button>
         `);
@@ -1946,7 +2756,7 @@
     }
 
     if (attHits.length) {
-      html.push(`<div class="search-group-title">景點</div>`);
+      html.push(`<div class="search-group-title">${escapeHtml(t("search.groupAttractions"))}</div>`);
       for (const a of attHits) {
         const pref = state.prefByCode.get(a.prefCode);
         const imgs = getAttractionImages(a);
@@ -1957,8 +2767,8 @@
           <button class="search-item" data-search-att="${escapeHtml(a.id)}">
             ${thumb}
             <div class="search-item-info">
-              <div class="search-item-title">${escapeHtml(a.name)}</div>
-              <div class="search-item-sub">${escapeHtml(pref ? pref.nameZh : "")} › ${escapeHtml(a.municipalityName)} · ${escapeHtml(a.category)}</div>
+              <div class="search-item-title">${escapeHtml(attrName(a))}</div>
+              <div class="search-item-sub">${escapeHtml(pref ? prefName(pref) : "")} › ${escapeHtml(attrMuni(a))} · ${escapeHtml(attrCategory(a.category))}</div>
             </div>
           </button>
         `);
@@ -1996,6 +2806,12 @@
 
     el.btnHome.addEventListener("click", returnToJapan);
     el.btnBackJapan.addEventListener("click", returnToJapan);
+    if (el.langSelect) {
+      el.langSelect.addEventListener("change", (e) => switchLanguage(e.target.value));
+    }
+    document.querySelectorAll(".lang-opt").forEach((btn) => {
+      btn.addEventListener("click", () => switchLanguage(btn.dataset.langOpt));
+    });
     if (el.fontSelect) {
       el.fontSelect.addEventListener("change", (e) => applyFontTheme(e.target.value));
     }
@@ -2071,7 +2887,9 @@
     el.btnToggleIslands.addEventListener("click", () => {
       if (!state.selectedPrefCode) return;
       state.includeIslands = !state.includeIslands;
-      el.btnToggleIslands.querySelector("span").textContent = state.includeIslands ? "聚焦本島區域" : "含離島全景";
+      el.btnToggleIslands.querySelector("span").textContent = state.includeIslands
+        ? t("map.mainlandOnly")
+        : t("map.includeIslands");
       focusPrefectureCamera(state.selectedPrefCode);
     });
 
@@ -2096,10 +2914,11 @@
     });
 
     el.btnDrawerClose.addEventListener("click", () => {
-      if (state.mode === "favorites") {
+      if (state.mode === "favorites" || state.mode === "groups") {
         if (state.selectedPrefCode) {
           state.mode = "prefecture";
           el.btnFavorites.classList.remove("active");
+          if (el.btnGroups) el.btnGroups.classList.remove("active");
           renderPrefectureDrawer();
           updateBreadcrumb();
           scheduleRender();
@@ -2110,6 +2929,121 @@
         closeDrawer();
       }
     });
+
+    if (el.btnGroups) {
+      el.btnGroups.addEventListener("click", () => {
+        if (state.mode === "groups") {
+          if (state.selectedPrefCode) {
+            state.mode = "prefecture";
+            el.btnGroups.classList.remove("active");
+            renderPrefectureDrawer();
+            updateBreadcrumb();
+            scheduleRender();
+          } else {
+            returnToJapan();
+          }
+        } else {
+          state.selectedGroupId = null;
+          renderGroupsDrawer();
+        }
+      });
+    }
+
+    if (el.btnClearGroupFilter) {
+      el.btnClearGroupFilter.addEventListener("click", () => setGroupMapFilter(null));
+    }
+
+    // Google Auth & Group Modals Events
+    if (el.btnAuthSignIn) {
+      el.btnAuthSignIn.addEventListener("click", () => openAuthModal());
+    }
+    if (el.btnAuthProfile && el.authDropdown) {
+      el.btnAuthProfile.addEventListener("click", (e) => {
+        e.stopPropagation();
+        el.authDropdown.classList.toggle("hidden");
+      });
+    }
+    if (el.btnAuthOpenGroups) {
+      el.btnAuthOpenGroups.addEventListener("click", () => {
+        el.authDropdown.classList.add("hidden");
+        state.selectedGroupId = null;
+        renderGroupsDrawer();
+      });
+    }
+    if (el.btnAuthSignOut) {
+      el.btnAuthSignOut.addEventListener("click", async () => {
+        el.authDropdown.classList.add("hidden");
+        if (window.FirebaseClient) {
+          await window.FirebaseClient.signOutUser().catch((err) => console.error(err));
+        }
+      });
+    }
+    if (el.btnAuthModalClose) el.btnAuthModalClose.addEventListener("click", closeAuthModal);
+    if (el.authModalBackdrop) {
+      el.authModalBackdrop.addEventListener("click", (e) => {
+        if (e.target === el.authModalBackdrop) closeAuthModal();
+      });
+    }
+    if (el.btnGoogleContinue) {
+      el.btnGoogleContinue.addEventListener("click", handleGoogleSignIn);
+    }
+
+    if (el.btnGroupFormClose) el.btnGroupFormClose.addEventListener("click", closeGroupFormModal);
+    if (el.btnGroupFormCancel) el.btnGroupFormCancel.addEventListener("click", closeGroupFormModal);
+    if (el.groupFormBackdrop) {
+      el.groupFormBackdrop.addEventListener("click", (e) => {
+        if (e.target === el.groupFormBackdrop) closeGroupFormModal();
+      });
+    }
+    if (el.groupForm) {
+      el.groupForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!window.FirebaseClient || !state.user) return;
+        const name = el.gfName.value.trim();
+        if (!name) return;
+        const note = el.gfNote.value.trim();
+        const color = state.editingGroupColor || "#c0392b";
+        try {
+          if (state.editingGroupId) {
+            await window.FirebaseClient.updateGroup(state.editingGroupId, { name, note, color });
+          } else {
+            await window.FirebaseClient.createGroup({ name, note, color });
+          }
+          closeGroupFormModal();
+        } catch (err) {
+          console.error(err);
+          alert(err.message || "Failed to save group");
+        }
+      });
+    }
+
+    if (el.btnGroupPickerClose) el.btnGroupPickerClose.addEventListener("click", closeGroupPickerModal);
+    if (el.groupPickerBackdrop) {
+      el.groupPickerBackdrop.addEventListener("click", (e) => {
+        if (e.target === el.groupPickerBackdrop) closeGroupPickerModal();
+      });
+    }
+    if (el.gpQuickCreate) {
+      el.gpQuickCreate.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = el.gpQuickInput.value.trim();
+        const aid = state.pickerAttractionId;
+        if (!name || !aid || !window.FirebaseClient || !state.user) return;
+        const palette = window.FirebaseClient.GROUP_COLORS || ["#c0392b"];
+        const color = palette[state.groups.length % palette.length];
+        el.gpQuickInput.value = "";
+        try {
+          await window.FirebaseClient.createGroup({ name, color, attractionIds: [aid] });
+        } catch (err) {
+          console.error(err);
+        }
+      });
+    }
+    if (el.btnDetailGroup) {
+      el.btnDetailGroup.addEventListener("click", () => {
+        if (state.activeDetailId) openGroupPickerModal(state.activeDetailId);
+      });
+    }
 
     el.btnShowAllPref.addEventListener("click", () => {
       if (!state.selectedPrefCode) return;
@@ -2153,6 +3087,9 @@
       if (el.typoPopover && !e.target.closest("#mobile-typo-wrap")) {
         el.typoPopover.classList.add("hidden");
         if (el.btnMobileTypo) el.btnMobileTypo.classList.remove("active");
+      }
+      if (el.authDropdown && !e.target.closest("#auth-wrap")) {
+        el.authDropdown.classList.add("hidden");
       }
     });
 
@@ -2260,6 +3197,18 @@
         else if (e.key === "ArrowRight") stepLightbox(1);
         return;
       }
+      if (el.authModalBackdrop && !el.authModalBackdrop.classList.contains("hidden")) {
+        if (e.key === "Escape") closeAuthModal();
+        return;
+      }
+      if (el.groupFormBackdrop && !el.groupFormBackdrop.classList.contains("hidden")) {
+        if (e.key === "Escape") closeGroupFormModal();
+        return;
+      }
+      if (el.groupPickerBackdrop && !el.groupPickerBackdrop.classList.contains("hidden")) {
+        if (e.key === "Escape") closeGroupPickerModal();
+        return;
+      }
       if (!el.customBackdrop.classList.contains("hidden")) {
         if (e.key === "Escape") closeCustomModal();
         return;
@@ -2297,8 +3246,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797599369").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797599369").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797601693").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797601693").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 
@@ -2319,6 +3268,16 @@
       } catch (_) {}
       applyFontTheme(savedFont);
       applyFontSize(savedSize);
+
+      if (window.I18N) {
+        await window.I18N.init();
+        window.I18N.onChange(() => {
+          syncLangControlsUI();
+          refreshAllDynamicUI();
+        });
+      }
+      syncLangControlsUI();
+      initFirebaseBridge();
 
       setupCanvas();
       computeProjection(prefGeo);

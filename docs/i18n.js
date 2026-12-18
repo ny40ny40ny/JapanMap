@@ -1,0 +1,1082 @@
+/* ============================================================
+   日本旅圖 JapanMap Explorer — Multilingual (i18n) Engine
+   Supports: zh-TW (繁體中文, default) · en (English) · ja (日本語)
+   Compatible with desktop (/data/...) and GitHub Pages (./data/...)
+   ============================================================ */
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "japanmap_lang";
+
+  const LANGS = [
+    { code: "zh-TW", label: "繁中", fullLabel: "繁體中文", htmlLang: "zh-Hant" },
+    { code: "en", label: "EN", fullLabel: "English", htmlLang: "en" },
+    { code: "ja", label: "日本語", fullLabel: "日本語", htmlLang: "ja" },
+  ];
+
+  const VALID_CODES = new Set(LANGS.map((l) => l.code));
+
+  const UI = {
+    "zh-TW": {
+      app: {
+        title: "日本旅圖 — 互動式日本旅遊地圖",
+        brandSeal: "日",
+        brandTitle: "日本旅圖",
+        brandSubtitle: "JAPAN INTERACTIVE ATLAS",
+        homeTitle: "返回全日本視角",
+      },
+      breadcrumb: {
+        ariaLabel: "導覽路徑",
+        japan: "全日本 47 都道府縣",
+        favorites: "我的收藏景點",
+        groups: "我的景點群組",
+      },
+      search: {
+        placeholder: "搜尋縣市、子行政區或景點（如：京都、清水寺、富士山）...",
+        clear: "清除搜尋",
+        btnTitle: "搜尋景點或縣市",
+        ariaLabel: "搜尋",
+        noResults: "找不到符合「{query}」的縣市或景點",
+        groupPrefectures: "都道府縣",
+        groupMunicipalities: "子行政區",
+        groupAttractions: "景點",
+        prefSub: "{tagline} · {n} 處景點",
+      },
+      font: {
+        switcherTitle: "切換介面與地圖字體風格",
+        styleAria: "字體風格",
+        sizeAria: "字體大小",
+        sizeTitle: "切換字體大小（小 / 中 / 大）",
+        mobileBtnTitle: "語言與字體設定",
+        icon: "字",
+        editorial: "旅誌明朝",
+        wenkai: "溫潤文楷",
+        rounded: "日系圓體",
+        sizeSm: "小",
+        sizeMd: "中",
+        sizeLg: "大",
+        labelLang: "語言",
+        labelSize: "字體大小",
+        labelStyle: "字體風格",
+      },
+      regions: {
+        all: "全部地區",
+        hokkaido: "北海道",
+        tohoku: "東北",
+        kanto: "關東",
+        chubu: "中部",
+        kinki: "近畿",
+        chugoku: "中國",
+        shikoku: "四國",
+        kyushu: "九州・沖繩",
+      },
+      categories: {
+        "歷史文化": "歷史文化",
+        "自然風景": "自然風景",
+        "城市地標": "城市地標",
+        "溫泉療癒": "溫泉療癒",
+        "美食街區": "美食街區",
+        "海島秘境": "海島秘境",
+        "主題樂園": "主題樂園",
+        "私房景點": "私房景點",
+        "自訂景點": "自訂景點",
+      },
+      map: {
+        ariaLabel: "互動式日本地圖",
+        loading: "正在繪製日本 47 都道府縣與 1,900+ 行政區地圖…",
+        loadError: "地圖資料載入失敗：{msg}",
+        backJapan: "返回全日本",
+        backJapanTitle: "返回全日本視角 (Esc)",
+        includeIslands: "含離島全景",
+        mainlandOnly: "僅看本島",
+        toggleIslandsTitle: "切換本島聚焦 / 含離島全景",
+        zoomIn: "放大",
+        zoomOut: "縮小",
+        zoomReset: "重設視角",
+        hintJapan: "點選任一都道府縣放大檢視子行政區，滾輪可自由縮放拖曳",
+        hintJapanMobile: "點擊任一都道府縣探索景點，雙指可縮放拖曳",
+        hintPref: "已放大「{name}」— 點擊地圖上任一子行政區顯示景點字卡（橘色標記代表收錄精選景點）",
+        hintMuni: "已選取「{name}」— 點擊右側景點字卡可進入完整說明頁面與相簿",
+        okinawaInsetTitle: "沖繩縣 Okinawa",
+        okinawaInsetTitleCompact: "沖繩縣",
+        okinawaInsetSub: "精選 {n} 個景點 · 點擊放大",
+        okinawaInsetSubCompact: "{n} 處景點 · 點擊",
+        tooltipPrefBadge: "精選 {n} 個景點 · 點擊放大探索",
+        tooltipMuniBadge: "★ {n} 個景點字卡 · 點擊查看",
+        tooltipMuniEmpty: "點擊探索 / 新增自訂景點",
+      },
+      drawer: {
+        defaultKicker: "地區探索",
+        defaultTitle: "請選擇都道府縣",
+        closeTitle: "關閉側欄",
+        sheetExpand: "展開全部",
+        sheetHalf: "恢復半屏",
+        sheetPeek: "收合看地圖",
+        sheetShowList: "展開列表",
+        prefHeader: "{region}地區 · 縣廳 {capital}",
+        featuredMunis: "精選子行政區",
+        viewAllPref: "檢視全縣 ({n})",
+        allPrefCount: "全縣共 {n} 處",
+        viewAllPrefDefault: "檢視全縣景點",
+        prefListHeading: "✨ {name} 全縣精選景點（{n}）",
+        prefListTip: "點選左側地圖上任一子行政區可篩選該區景點字卡，或直接點選下方任一字卡瀏覽完整景點說明與相簿。",
+        muniListHeading: "📍 {name} 景點字卡（{n}）",
+        muniAddBtn: "＋ 新增景點",
+        muniEmptyTitle: "「{name}」目前尚未收錄預設景點",
+        muniEmptyDesc: "您可以點選地圖上有橘色標記的子行政區瀏覽精選景點，或立即新增您私藏的旅遊景點與相片到此行政區！",
+        muniEmptyAddBtn: "＋ 新增景點至 {name}",
+        photoCount: "📷 {n} 張相片",
+        cardCta: "查看完整說明與其他圖片",
+        favAddTitle: "加入收藏",
+        favRemoveTitle: "取消收藏",
+      },
+      detail: {
+        back: "返回景點字卡",
+        addPhoto: "＋ 新增我的相片",
+        favAdd: "收藏景點",
+        favAdded: "已收藏",
+        deleteCustom: "刪除自訂景點",
+        deleteConfirm: "確定要刪除這個自訂景點嗎？",
+        zoomHint: "🔍 點擊放大檢視相片",
+        sectionIntro: "景點介紹",
+        sectionHighlights: "必看亮點",
+        sectionInfo: "旅遊實用資訊",
+        labelAccess: "🚃 交通方式",
+        labelSeason: "🌸 推薦季節",
+        labelHours: "🕒 開放時間",
+        fallbackAccess: "依當地交通資訊",
+        fallbackSeason: "四季皆宜",
+        fallbackHours: "依現場公告",
+        sectionGallery: "其他圖片與實景相簿",
+        galleryEmpty: "尚無相片",
+        galleryEmptyHint: "點擊右上角「＋ 新增我的相片」可從電腦匯入景點圖片。",
+        galleryCount: "共 {total} 張相片（含 {other} 張其他視角圖片，點擊可放大）",
+        coverLabel: "封面主圖",
+        photoLabel: "實景圖 {n}",
+        lbClose: "關閉 (Esc)",
+        lbPrev: "上一張 (←)",
+        lbNext: "下一張 (→)",
+      },
+      favorites: {
+        btnLabel: "收藏",
+        btnTitle: "檢視已收藏景點",
+        kicker: "MY TRAVEL WISHLIST",
+        title: "我的收藏景點",
+        subtitle: "已收藏 {n} 個日本必訪景點",
+        emptyTitle: "尚未收藏任何景點",
+        emptyDesc: "在地圖中探索各都道府縣與子行政區，點擊景點字卡上的愛心即可加入您的專屬日本旅行清單！",
+      },
+      custom: {
+        kicker: "新增景點",
+        title: "新增景點至子行政區",
+        nameLabel: "景點名稱 *",
+        namePlaceholder: "例如：淺草文化觀光中心",
+        nameJaLabel: "日文名稱（選填）",
+        nameJaPlaceholder: "例如：浅草文化観光センター",
+        categoryLabel: "分類標籤",
+        taglineLabel: "一句話亮點",
+        taglinePlaceholder: "簡短描述這個景點的特色",
+        descLabel: "詳細介紹",
+        descPlaceholder: "寫下這個景點的故事、遊玩建議或個人心得...",
+        accessLabel: "交通方式",
+        accessPlaceholder: "例如：地鐵站步行 5 分鐘",
+        hoursLabel: "推薦季節 / 開放時間",
+        hoursPlaceholder: "例如：09:00–17:00",
+        photosLabel: "景點圖片（可多選本機照片）",
+        pickPhotosBtn: "📁 選擇本機圖片",
+        noPhotosHint: "尚未選擇圖片（可選填，亦可稍後再新增）",
+        cancel: "取消",
+        save: "儲存景點",
+        desktopOnlyAlert: "請在 Windows 桌面版應用程式中使用本機圖片選擇功能。",
+        storageFullAlert: "瀏覽器本機儲存空間已滿，建議減少上傳圖片張數。",
+      },
+      auth: {
+        signInGoogle: "Google 登入",
+        signInShort: "登入",
+        signOut: "登出",
+        signingIn: "登入中…",
+        modalTitle: "使用 Google 帳號登入",
+        modalDesc: "登入後即可建立個人專屬景點群組，將想去的景點分類收藏並自動雲端同步至所有裝置。",
+        continueGoogle: "使用 Google 帳號繼續",
+        onlyGoogleNote: "本服務僅支援 Google 帳號快速登入，無需另外設定密碼。",
+        webviewWarning: "偵測到您正在 LINE / App 內建瀏覽器中開啟，Google 安全政策不支援內建瀏覽器登入。請點右上或右下選單，選擇「以預設瀏覽器（Chrome / Safari）開啟」後再登入。",
+        popupBlocked: "登入視窗被瀏覽器封鎖，請允許彈出視窗或改用預設瀏覽器開啟後重試。",
+        unauthorizedDomain: "此網域尚未加入 Firebase 授權網域清單，請稍後再試。",
+        errorGeneric: "登入失敗：{msg}",
+        signedInAs: "已登入",
+        syncing: "雲端同步中…",
+        synced: "已雲端同步",
+      },
+      groups: {
+        btnLabel: "群組",
+        drawerTitle: "我的景點群組",
+        drawerSubtitle: "建立專屬旅遊清單，規劃想逛的日本景點",
+        createBtn: "＋ 建立新群組",
+        createTitle: "建立新景點群組",
+        editTitle: "編輯群組",
+        nameLabel: "群組名稱",
+        namePlaceholder: "例如：2026 關西賞櫻、東京美食清單",
+        noteLabel: "備註（選填）",
+        notePlaceholder: "記錄行程天數、季節或同行提醒…",
+        colorLabel: "代表色",
+        save: "儲存",
+        cancel: "取消",
+        delete: "刪除群組",
+        deleteConfirm: "確定要刪除「{name}」群組嗎？此操作無法復原。",
+        rename: "編輯",
+        countSpots: "{n} 個景點",
+        emptyGroups: "還沒有建立任何群組",
+        emptyGroupsSub: "點擊上方「建立新群組」，把想去的日本景點分類整理起來！",
+        emptySpots: "這個群組目前還沒有景點",
+        emptySpotsSub: "在地圖上探索景點時，點擊「加入群組」即可收藏進來。",
+        addToGroup: "加入群組",
+        inGroupsCount: "已加入 {n} 個群組",
+        pickerTitle: "將景點加入群組",
+        quickCreatePlaceholder: "輸入新群組名稱快速建立…",
+        quickCreateBtn: "建立並加入",
+        removeFromGroup: "移出群組",
+        backToList: "返回群組列表",
+        showOnMap: "在地圖上檢視",
+        clearMapFilter: "結束群組地圖篩選",
+        mapFilterBanner: "目前在地圖上顯示群組：{name}（{n} 個景點）",
+        loginRequiredTitle: "登入以使用景點群組",
+        loginRequiredSub: "使用 Google 帳號登入後，即可自由建立個人群組並將想去的景點分類保存。",
+      },
+    },
+
+    en: {
+      app: {
+        title: "JapanMap Explorer — Interactive Japan Travel Atlas",
+        brandSeal: "日",
+        brandTitle: "JapanMap",
+        brandSubtitle: "JAPAN INTERACTIVE ATLAS",
+        homeTitle: "Return to All Japan",
+      },
+      breadcrumb: {
+        ariaLabel: "Breadcrumb",
+        japan: "All 47 Prefectures",
+        favorites: "My Favorites",
+        groups: "My Groups",
+      },
+      search: {
+        placeholder: "Search prefectures, cities, or spots (e.g. Kyoto, Kiyomizu, Mt. Fuji)...",
+        clear: "Clear search",
+        btnTitle: "Search spots or prefectures",
+        ariaLabel: "Search",
+        noResults: "No prefectures or attractions found for \"{query}\"",
+        groupPrefectures: "Prefectures",
+        groupMunicipalities: "Municipalities",
+        groupAttractions: "Attractions",
+        prefSub: "{tagline} · {n} spots",
+      },
+      font: {
+        switcherTitle: "Switch interface & map font style",
+        styleAria: "Font style",
+        sizeAria: "Font size",
+        sizeTitle: "Switch font size (S / M / L)",
+        mobileBtnTitle: "Language & Typography",
+        icon: "Aa",
+        editorial: "Editorial Serif",
+        wenkai: "Classic Kai",
+        rounded: "Rounded Sans",
+        sizeSm: "S",
+        sizeMd: "M",
+        sizeLg: "L",
+        labelLang: "Language",
+        labelSize: "Font Size",
+        labelStyle: "Font Style",
+      },
+      regions: {
+        all: "All Regions",
+        hokkaido: "Hokkaido",
+        tohoku: "Tohoku",
+        kanto: "Kanto",
+        chubu: "Chubu",
+        kinki: "Kinki",
+        chugoku: "Chugoku",
+        shikoku: "Shikoku",
+        kyushu: "Kyushu & Okinawa",
+      },
+      categories: {
+        "歷史文化": "History & Culture",
+        "自然風景": "Nature & Scenery",
+        "城市地標": "City Landmarks",
+        "溫泉療癒": "Hot Springs",
+        "美食街區": "Food & Districts",
+        "海島秘境": "Islands & Coasts",
+        "主題樂園": "Theme Parks",
+        "私房景點": "Hidden Gems",
+        "自訂景點": "Custom Spot",
+      },
+      map: {
+        ariaLabel: "Interactive Map of Japan",
+        loading: "Rendering 47 prefectures and 1,900+ municipalities of Japan…",
+        loadError: "Failed to load map data: {msg}",
+        backJapan: "All Japan",
+        backJapanTitle: "Return to all-Japan view (Esc)",
+        includeIslands: "Include Islands",
+        mainlandOnly: "Mainland Only",
+        toggleIslandsTitle: "Toggle mainland focus / include remote islands",
+        zoomIn: "Zoom in",
+        zoomOut: "Zoom out",
+        zoomReset: "Reset view",
+        hintJapan: "Click any prefecture to zoom into its municipalities · Scroll to zoom, drag to pan",
+        hintJapanMobile: "Tap any prefecture to explore · Pinch to zoom and drag",
+        hintPref: "Viewing {name} — Click any municipality to browse spots (orange pins mark featured attractions)",
+        hintMuni: "Selected {name} — Click any attraction card on the right for full details and photo gallery",
+        okinawaInsetTitle: "Okinawa",
+        okinawaInsetTitleCompact: "Okinawa",
+        okinawaInsetSub: "{n} featured spots · Click to zoom",
+        okinawaInsetSubCompact: "{n} spots · Tap",
+        tooltipPrefBadge: "{n} featured spots · Click to explore",
+        tooltipMuniBadge: "★ {n} attraction cards · Click to view",
+        tooltipMuniEmpty: "Click to explore or add custom spot",
+      },
+      drawer: {
+        defaultKicker: "REGION EXPLORER",
+        defaultTitle: "Select a Prefecture",
+        closeTitle: "Close panel",
+        sheetExpand: "Expand",
+        sheetHalf: "Half view",
+        sheetPeek: "Show map",
+        sheetShowList: "Show list",
+        prefHeader: "{region} · Capital: {capital}",
+        featuredMunis: "Featured Municipalities",
+        viewAllPref: "View All ({n})",
+        allPrefCount: "{n} spots in prefecture",
+        viewAllPrefDefault: "View all spots",
+        prefListHeading: "✨ Featured Spots in {name} ({n})",
+        prefListTip: "Click any municipality on the map to filter spots, or select a card below to view full details and photos.",
+        muniListHeading: "📍 {name} Attractions ({n})",
+        muniAddBtn: "+ Add Spot",
+        muniEmptyTitle: "No featured spots yet in {name}",
+        muniEmptyDesc: "Click municipalities with orange pins on the map to browse featured attractions, or add your own custom spot and photos here!",
+        muniEmptyAddBtn: "+ Add Spot to {name}",
+        photoCount: "📷 {n} photos",
+        cardCta: "View details & gallery",
+        favAddTitle: "Add to favorites",
+        favRemoveTitle: "Remove from favorites",
+      },
+      detail: {
+        back: "Back to Cards",
+        addPhoto: "+ Add Photo",
+        favAdd: "Favorite",
+        favAdded: "Favorited",
+        deleteCustom: "Delete Custom Spot",
+        deleteConfirm: "Delete this custom attraction?",
+        zoomHint: "🔍 Click to enlarge photo",
+        sectionIntro: "Overview",
+        sectionHighlights: "Highlights",
+        sectionInfo: "Practical Info",
+        labelAccess: "🚃 Access",
+        labelSeason: "🌸 Best Season",
+        labelHours: "🕒 Hours",
+        fallbackAccess: "Check local transit info",
+        fallbackSeason: "Year-round",
+        fallbackHours: "Check on-site notice",
+        sectionGallery: "Photo Gallery",
+        galleryEmpty: "No photos yet",
+        galleryEmptyHint: "Click \"+ Add Photo\" above to add your own travel photos.",
+        galleryCount: "{total} photos ({other} additional views — click to enlarge)",
+        coverLabel: "Cover",
+        photoLabel: "Photo {n}",
+        lbClose: "Close (Esc)",
+        lbPrev: "Previous (←)",
+        lbNext: "Next (→)",
+      },
+      favorites: {
+        btnLabel: "Favorites",
+        btnTitle: "View saved favorites",
+        kicker: "MY TRAVEL WISHLIST",
+        title: "My Saved Spots",
+        subtitle: "{n} saved spots across Japan",
+        emptyTitle: "No saved spots yet",
+        emptyDesc: "Explore prefectures and municipalities on the map and tap the heart icon on any card to build your Japan wishlist.",
+      },
+      custom: {
+        kicker: "ADD SPOT",
+        title: "Add Custom Attraction",
+        nameLabel: "Attraction Name *",
+        namePlaceholder: "e.g., Asakusa Culture Tourist Info Center",
+        nameJaLabel: "Japanese Name (optional)",
+        nameJaPlaceholder: "e.g., 浅草文化観光センター",
+        categoryLabel: "Category",
+        taglineLabel: "Short Tagline",
+        taglinePlaceholder: "Briefly describe what makes this spot special",
+        descLabel: "Description",
+        descPlaceholder: "Share notes, tips, or memories about this spot...",
+        accessLabel: "Access",
+        accessPlaceholder: "e.g., 5-min walk from subway station",
+        hoursLabel: "Best Season / Hours",
+        hoursPlaceholder: "e.g., 09:00–17:00",
+        photosLabel: "Photos (select one or more)",
+        pickPhotosBtn: "📁 Choose Photos",
+        noPhotosHint: "No photos selected yet (optional — you can add later)",
+        cancel: "Cancel",
+        save: "Save Spot",
+        desktopOnlyAlert: "Local file picker is available in the desktop app.",
+        storageFullAlert: "Browser storage is full. Please upload fewer photos.",
+      },
+      auth: {
+        signInGoogle: "Sign in with Google",
+        signInShort: "Sign in",
+        signOut: "Sign out",
+        signingIn: "Signing in…",
+        modalTitle: "Sign in with Google",
+        modalDesc: "Sign in to create personal attraction groups, organize places you want to visit, and sync automatically across all your devices.",
+        continueGoogle: "Continue with Google",
+        onlyGoogleNote: "Quick sign-in with your Google account only — no separate password required.",
+        webviewWarning: "In-app browser detected (e.g. LINE / Instagram). Google's security policy blocks sign-in inside embedded browsers. Please tap the menu and choose \"Open in Chrome / Safari\" to sign in.",
+        popupBlocked: "The sign-in popup was blocked by your browser. Please allow popups or open in your default browser and try again.",
+        unauthorizedDomain: "This domain is not yet authorized in Firebase Auth. Please try again later.",
+        errorGeneric: "Sign-in failed: {msg}",
+        signedInAs: "Signed in",
+        syncing: "Syncing…",
+        synced: "Synced to cloud",
+      },
+      groups: {
+        btnLabel: "Groups",
+        drawerTitle: "My Attraction Groups",
+        drawerSubtitle: "Create custom trip lists and organize Japan spots to visit",
+        createBtn: "+ New Group",
+        createTitle: "Create New Group",
+        editTitle: "Edit Group",
+        nameLabel: "Group Name",
+        namePlaceholder: "e.g., 2026 Kansai Sakura, Tokyo Food Spots",
+        noteLabel: "Note (optional)",
+        notePlaceholder: "Add trip dates, season, or travel notes…",
+        colorLabel: "Color",
+        save: "Save",
+        cancel: "Cancel",
+        delete: "Delete Group",
+        deleteConfirm: "Delete the group \"{name}\"? This action cannot be undone.",
+        rename: "Edit",
+        countSpots: "{n} spots",
+        emptyGroups: "No groups yet",
+        emptyGroupsSub: "Tap \"+ New Group\" above to organize the Japanese spots you want to visit!",
+        emptySpots: "No spots in this group yet",
+        emptySpotsSub: "While exploring spots on the map, tap \"Add to Group\" to save them here.",
+        addToGroup: "Add to Group",
+        inGroupsCount: "In {n} group(s)",
+        pickerTitle: "Add to Groups",
+        quickCreatePlaceholder: "Type a new group name to quick-create…",
+        quickCreateBtn: "Create & Add",
+        removeFromGroup: "Remove",
+        backToList: "All Groups",
+        showOnMap: "View on Map",
+        clearMapFilter: "Clear Group Filter",
+        mapFilterBanner: "Showing group on map: {name} ({n} spots)",
+        loginRequiredTitle: "Sign in to Use Groups",
+        loginRequiredSub: "Sign in with your Google account to create personal groups and save your favorite spots by trip or theme.",
+      },
+    },
+
+    ja: {
+      app: {
+        title: "日本旅図 — インタラクティブ日本観光地図",
+        brandSeal: "日",
+        brandTitle: "日本旅図",
+        brandSubtitle: "JAPAN INTERACTIVE ATLAS",
+        homeTitle: "日本全体へ戻る",
+      },
+      breadcrumb: {
+        ariaLabel: "パンくずリスト",
+        japan: "全国47都道府県",
+        favorites: "お気に入りスポット",
+        groups: "マイグループ",
+      },
+      search: {
+        placeholder: "都道府県・市区町村・スポットを検索（例：京都、清水寺、富士山）...",
+        clear: "検索をクリア",
+        btnTitle: "スポットや都道府県を検索",
+        ariaLabel: "検索",
+        noResults: "「{query}」に一致する都道府県やスポットが見つかりません",
+        groupPrefectures: "都道府県",
+        groupMunicipalities: "市区町村",
+        groupAttractions: "観光スポット",
+        prefSub: "{tagline}・{n} スポット",
+      },
+      font: {
+        switcherTitle: "UI・地図のフォントスタイルを切替",
+        styleAria: "フォントスタイル",
+        sizeAria: "文字サイズ",
+        sizeTitle: "文字サイズを切替（小 / 中 / 大）",
+        mobileBtnTitle: "言語・フォント設定",
+        icon: "字",
+        editorial: "旅誌明朝",
+        wenkai: "文楷ゴシック",
+        rounded: "丸ゴシック",
+        sizeSm: "小",
+        sizeMd: "中",
+        sizeLg: "大",
+        labelLang: "言語",
+        labelSize: "文字サイズ",
+        labelStyle: "フォント",
+      },
+      regions: {
+        all: "全国",
+        hokkaido: "北海道",
+        tohoku: "東北",
+        kanto: "関東",
+        chubu: "中部",
+        kinki: "近畿",
+        chugoku: "中国",
+        shikoku: "四国",
+        kyushu: "九州・沖縄",
+      },
+      categories: {
+        "歷史文化": "歴史・文化",
+        "自然風景": "自然・絶景",
+        "城市地標": "都市・ランドマーク",
+        "溫泉療癒": "温泉・癒し",
+        "美食街區": "グルメ・街歩き",
+        "海島秘境": "離島・秘境",
+        "主題樂園": "テーマパーク",
+        "私房景點": "穴場スポット",
+        "自訂景點": "マイスポット",
+      },
+      map: {
+        ariaLabel: "インタラクティブ日本地図",
+        loading: "日本47都道府県・1,900以上の市区町村マップを描画中…",
+        loadError: "地図データの読み込みに失敗しました：{msg}",
+        backJapan: "日本全体へ",
+        backJapanTitle: "日本全体表示に戻る (Esc)",
+        includeIslands: "離島も含める",
+        mainlandOnly: "本島のみ表示",
+        toggleIslandsTitle: "本島フォーカス / 離島含む全景を切替",
+        zoomIn: "拡大",
+        zoomOut: "縮小",
+        zoomReset: "表示をリセット",
+        hintJapan: "都道府県をクリックして市区町村を拡大表示・スクロールで拡縮、ドラッグで移動",
+        hintJapanMobile: "都道府県をタップして探索・ピンチで拡縮＆ドラッグ移動",
+        hintPref: "「{name}」を表示中 — 市区町村をクリックしてスポットを見る（オレンジのピンは厳選スポット）",
+        hintMuni: "「{name}」を選択中 — 右側のスポットカードをクリックすると詳細と写真ギャラリーを表示します",
+        okinawaInsetTitle: "沖縄県",
+        okinawaInsetTitleCompact: "沖縄県",
+        okinawaInsetSub: "厳選 {n} スポット・クリックで拡大",
+        okinawaInsetSubCompact: "{n} 件・タップ",
+        tooltipPrefBadge: "厳選 {n} スポット・クリックして探索",
+        tooltipMuniBadge: "★ {n} 件のスポット・クリックで表示",
+        tooltipMuniEmpty: "クリックして探索・マイスポットを追加",
+      },
+      drawer: {
+        defaultKicker: "エリア探索",
+        defaultTitle: "都道府県を選択してください",
+        closeTitle: "パネルを閉じる",
+        sheetExpand: "全画面表示",
+        sheetHalf: "半分に戻す",
+        sheetPeek: "地図を見る",
+        sheetShowList: "一覧を見る",
+        prefHeader: "{region}地方・県庁所在地：{capital}",
+        featuredMunis: "ピックアップ市区町村",
+        viewAllPref: "県内すべて ({n})",
+        allPrefCount: "県内計 {n} スポット",
+        viewAllPrefDefault: "県内すべてを見る",
+        prefListHeading: "✨ {name}の厳選スポット（{n}件）",
+        prefListTip: "左側の地図で市区町村をクリックすると絞り込みができます。下のカードから詳細と写真をご覧いただけます。",
+        muniListHeading: "📍 {name}のスポット（{n}件）",
+        muniAddBtn: "＋ スポット追加",
+        muniEmptyTitle: "「{name}」にはまだ収録スポットがありません",
+        muniEmptyDesc: "地図上のオレンジのピンが付いた市区町村から厳選スポットを閲覧するか、お気に入りのスポットと写真を新しく追加できます。",
+        muniEmptyAddBtn: "＋ {name}にスポットを追加",
+        photoCount: "📷 写真 {n} 枚",
+        cardCta: "詳細と写真ギャラリーを見る",
+        favAddTitle: "お気に入りに追加",
+        favRemoveTitle: "お気に入りから削除",
+      },
+      detail: {
+        back: "スポット一覧へ戻る",
+        addPhoto: "＋ 写真を追加",
+        favAdd: "お気に入り",
+        favAdded: "お気に入り済",
+        deleteCustom: "マイスポットを削除",
+        deleteConfirm: "このマイスポットを削除してもよろしいですか？",
+        zoomHint: "🔍 クリックして写真を拡大",
+        sectionIntro: "スポット紹介",
+        sectionHighlights: "見どころ",
+        sectionInfo: "基本・アクセス情報",
+        labelAccess: "🚃 アクセス",
+        labelSeason: "🌸 ベストシーズン",
+        labelHours: "🕒 営業時間",
+        fallbackAccess: "現地の交通情報をご確認ください",
+        fallbackSeason: "通年",
+        fallbackHours: "現地案内に準ずる",
+        sectionGallery: "写真ギャラリー",
+        galleryEmpty: "写真はありません",
+        galleryEmptyHint: "右上の「＋ 写真を追加」からご自身の写真を追加できます。",
+        galleryCount: "全 {total} 枚（別アングル {other} 枚・クリックで拡大）",
+        coverLabel: "メイン写真",
+        photoLabel: "写真 {n}",
+        lbClose: "閉じる (Esc)",
+        lbPrev: "前へ (←)",
+        lbNext: "次へ (→)",
+      },
+      favorites: {
+        btnLabel: "お気に入り",
+        btnTitle: "お気に入りスポットを見る",
+        kicker: "MY TRAVEL WISHLIST",
+        title: "お気に入りスポット",
+        subtitle: "{n} 件のスポットを保存中",
+        emptyTitle: "お気に入りスポットはまだありません",
+        emptyDesc: "地図から都道府県や市区町村を探索し、スポットカードのハートをクリックしてお気に入りリストを作りましょう。",
+      },
+      custom: {
+        kicker: "スポット追加",
+        title: "マイスポットを追加",
+        nameLabel: "スポット名 *",
+        namePlaceholder: "例：浅草文化観光センター",
+        nameJaLabel: "日本語名（任意）",
+        nameJaPlaceholder: "例：浅草文化観光センター",
+        categoryLabel: "カテゴリー",
+        taglineLabel: "ひとこと紹介",
+        taglinePlaceholder: "このスポットの魅力をひとことで",
+        descLabel: "詳細紹介",
+        descPlaceholder: "見どころや旅のメモ・感想などを入力...",
+        accessLabel: "アクセス",
+        accessPlaceholder: "例：地下鉄駅から徒歩5分",
+        hoursLabel: "ベストシーズン / 営業時間",
+        hoursPlaceholder: "例：09:00–17:00",
+        photosLabel: "写真（複数選択可）",
+        pickPhotosBtn: "📁 写真を選択",
+        noPhotosHint: "まだ写真が選択されていません（任意・後から追加可）",
+        cancel: "キャンセル",
+        save: "スポットを保存",
+        desktopOnlyAlert: "ローカル画像選択はデスクトップ版アプリでご利用いただけます。",
+        storageFullAlert: "ブラウザの保存容量がいっぱいです。写真の枚数を減らしてください。",
+      },
+      auth: {
+        signInGoogle: "Google でログイン",
+        signInShort: "ログイン",
+        signOut: "ログアウト",
+        signingIn: "ログイン中…",
+        modalTitle: "Google アカウントでログイン",
+        modalDesc: "ログインすると、オリジナルのスポットグループを作成し、行きたい場所を分類・保存して全デバイスに自動クラウド同期できます。",
+        continueGoogle: "Google アカウントで続行",
+        onlyGoogleNote: "Google アカウントのみで簡単にログインできます。パスワードの新規設定は不要です。",
+        webviewWarning: "LINE などのアプリ内ブラウザを検出しました。Google のセキュリティポリシーによりアプリ内ブラウザではログインできません。右上または右下のメニューから「デフォルトブラウザ（Chrome / Safari）で開く」を選択して再度お試しください。",
+        popupBlocked: "ログインウィンドウがブラウザにブロックされました。ポップアップを許可するか、標準ブラウザで開いて再度お試しください。",
+        unauthorizedDomain: "このドメインは Firebase の承認済みドメインに未登録です。しばらくしてから再度お試しください。",
+        errorGeneric: "ログインに失敗しました：{msg}",
+        signedInAs: "ログイン中",
+        syncing: "同期中…",
+        synced: "クラウド同期済み",
+      },
+      groups: {
+        btnLabel: "グループ",
+        drawerTitle: "マイグループ",
+        drawerSubtitle: "オリジナルの旅リストを作って、行きたい日本のスポットを整理",
+        createBtn: "＋ 新規グループ",
+        createTitle: "新しいグループを作成",
+        editTitle: "グループを編集",
+        nameLabel: "グループ名",
+        namePlaceholder: "例：2026 関西お花見、東京グルメ巡り",
+        noteLabel: "メモ（任意）",
+        notePlaceholder: "日程や季節、同行者へのメモなどを入力…",
+        colorLabel: "カラー",
+        save: "保存",
+        cancel: "キャンセル",
+        delete: "グループを削除",
+        deleteConfirm: "グループ「{name}」を削除してもよろしいですか？この操作は取り消せません。",
+        rename: "編集",
+        countSpots: "{n} スポット",
+        emptyGroups: "まだグループがありません",
+        emptyGroupsSub: "上の「＋ 新規グループ」から、行きたいスポットを分類・整理してみましょう。",
+        emptySpots: "このグループにはまだスポットがありません",
+        emptySpotsSub: "地図でスポットを探索している際に「グループに追加」を押すとここに保存されます。",
+        addToGroup: "グループに追加",
+        inGroupsCount: "{n} グループに追加済",
+        pickerTitle: "グループを選択",
+        quickCreatePlaceholder: "新しいグループ名を入力してすぐ作成…",
+        quickCreateBtn: "作成して追加",
+        removeFromGroup: "削除",
+        backToList: "グループ一覧へ",
+        showOnMap: "地図で見る",
+        clearMapFilter: "グループ絞り込みを解除",
+        mapFilterBanner: "地図にグループを表示中：{name}（{n} スポット）",
+        loginRequiredTitle: "ログインしてグループ機能を使う",
+        loginRequiredSub: "Google アカウントでログインすると、オリジナルのグループを作成して行きたいスポットを自由に分類・保存できます。",
+      },
+    },
+  };
+
+  /* -------------------- Internal State -------------------- */
+  function detectDefaultDataBase() {
+    try {
+      const path = (window.location && window.location.pathname) || "";
+      if (path.includes("/web/")) return "/data";
+      if (typeof document !== "undefined" && document.querySelector) {
+        if (document.querySelector('link[href^="/web/"], script[src^="/web/"]')) {
+          return "/data";
+        }
+      }
+      if (typeof window !== "undefined" && window.pywebview) {
+        return "/data";
+      }
+    } catch (_) {}
+    return "./data";
+  }
+
+  let dataBaseUrl = detectDefaultDataBase();
+  let currentLang = "zh-TW";
+  const packs = {}; // { en: { prefectures, attractions }, ja: { prefectures, attractions } }
+  const inflightLoads = {}; // { en: Promise, ja: Promise }
+  const listeners = new Set();
+
+  function readSavedLang() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved && VALID_CODES.has(saved)) return saved;
+    } catch (_) {}
+    return "zh-TW";
+  }
+
+  function normalizeLang(lang) {
+    if (VALID_CODES.has(lang)) return lang;
+    if (typeof lang === "string") {
+      const lower = lang.toLowerCase();
+      if (lower.startsWith("en")) return "en";
+      if (lower.startsWith("ja") || lower.startsWith("jp")) return "ja";
+      if (lower.startsWith("zh")) return "zh-TW";
+    }
+    return "zh-TW";
+  }
+
+  function getLangMeta(lang = currentLang) {
+    const code = normalizeLang(lang);
+    return LANGS.find((l) => l.code === code) || LANGS[0];
+  }
+
+  function setDataBase(baseUrl) {
+    if (typeof baseUrl === "string" && baseUrl.trim()) {
+      dataBaseUrl = baseUrl.trim().replace(/\/+$/, "");
+    }
+  }
+
+  function getDataBase() {
+    return dataBaseUrl;
+  }
+
+  async function loadPack(lang) {
+    const code = normalizeLang(lang);
+    if (code === "zh-TW") return null;
+    if (packs[code]) return packs[code];
+    if (inflightLoads[code]) return inflightLoads[code];
+
+    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797601693`;
+    inflightLoads[code] = fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+        return res.json();
+      })
+      .then((json) => {
+        packs[code] = json || { prefectures: {}, attractions: {} };
+        delete inflightLoads[code];
+        return packs[code];
+      })
+      .catch((err) => {
+        delete inflightLoads[code];
+        console.warn(`[I18N] Failed to load language pack "${code}" from ${url}:`, err);
+        return null;
+      });
+
+    return inflightLoads[code];
+  }
+
+  function hasPack(lang = currentLang) {
+    const code = normalizeLang(lang);
+    return code === "zh-TW" || Boolean(packs[code]);
+  }
+
+  function getPack(lang = currentLang) {
+    const code = normalizeLang(lang);
+    return packs[code] || null;
+  }
+
+  function lookupKey(dict, key) {
+    if (!dict || !key) return undefined;
+    const parts = String(key).split(".");
+    let cur = dict;
+    for (let i = 0; i < parts.length; i++) {
+      if (cur == null || typeof cur !== "object") return undefined;
+      cur = cur[parts[i]];
+    }
+    return typeof cur === "string" ? cur : undefined;
+  }
+
+  function t(key, params) {
+    let str = lookupKey(UI[currentLang], key);
+    if (str === undefined) str = lookupKey(UI["zh-TW"], key);
+    if (str === undefined) return String(key);
+    if (params && typeof params === "object") {
+      str = str.replace(/\{([a-zA-Z0-9_]+)\}/g, (m, k) =>
+        Object.prototype.hasOwnProperty.call(params, k) && params[k] != null
+          ? String(params[k])
+          : m
+      );
+    }
+    return str;
+  }
+
+  /* -------------------- Prefecture Helpers -------------------- */
+  function getPrefPackEntry(p) {
+    if (!p || currentLang === "zh-TW") return null;
+    const code = typeof p === "string" ? p : p.code;
+    const pack = packs[currentLang];
+    return (pack && pack.prefectures && code && pack.prefectures[code]) || null;
+  }
+
+  function prefName(p) {
+    if (!p) return "";
+    const entry = getPrefPackEntry(p);
+    if (entry && entry.name) return entry.name;
+    if (typeof p === "string") return p;
+    if (currentLang === "en") return p.romaji || p.nameZh || "";
+    if (currentLang === "ja") return p.nameJa || p.nameZh || "";
+    return p.nameZh || "";
+  }
+
+  function prefShortName(p) {
+    if (!p) return "";
+    const full = prefName(p);
+    if (currentLang === "en") return full;
+    if (currentLang === "ja") return full.replace(/[県府都]$/, "");
+    return full.replace(/[県縣府都]$/, "");
+  }
+
+  function prefRegion(p) {
+    if (!p) return "";
+    const entry = getPrefPackEntry(p);
+    if (entry && entry.region) return entry.region;
+    if (typeof p === "object" && p.regionKey) {
+      return regionLabel(p.regionKey);
+    }
+    return (typeof p === "object" && p.region) || "";
+  }
+
+  function prefCapital(p) {
+    if (!p) return "";
+    const entry = getPrefPackEntry(p);
+    if (entry && entry.capital) return entry.capital;
+    return (typeof p === "object" && p.capital) || "";
+  }
+
+  function prefTagline(p) {
+    if (!p) return "";
+    const entry = getPrefPackEntry(p);
+    if (entry && entry.tagline) return entry.tagline;
+    return (typeof p === "object" && p.tagline) || "";
+  }
+
+  /* -------------------- Attraction Helpers -------------------- */
+  function getAttrPackEntry(a) {
+    if (!a || currentLang === "zh-TW") return null;
+    const id = typeof a === "string" ? a : a.id;
+    const pack = packs[currentLang];
+    return (pack && pack.attractions && id && pack.attractions[id]) || null;
+  }
+
+  function attrName(a) {
+    if (!a) return "";
+    const entry = getAttrPackEntry(a);
+    if (entry && entry.name) return entry.name;
+    if (typeof a === "string") return a;
+    if (currentLang === "ja" && a.nameJa) return a.nameJa;
+    return a.name || "";
+  }
+
+  function attrSubName(a) {
+    if (!a || typeof a !== "object") return "";
+    if (currentLang === "zh-TW") return a.nameJa || "";
+    if (currentLang === "en") return a.nameJa || "";
+    // In Japanese, avoid duplicating the exact same Japanese title
+    const primary = attrName(a);
+    if (a.nameJa && a.nameJa !== primary) return a.nameJa;
+    return "";
+  }
+
+  function attrMuni(a) {
+    if (!a) return "";
+    const entry = getAttrPackEntry(a);
+    if (entry && entry.municipalityName) return entry.municipalityName;
+    return (typeof a === "object" && a.municipalityName) || "";
+  }
+
+  function attrCategory(cat) {
+    if (!cat) return "";
+    const dict = UI[currentLang] && UI[currentLang].categories;
+    if (dict && Object.prototype.hasOwnProperty.call(dict, cat)) {
+      return dict[cat];
+    }
+    const fallback = UI["zh-TW"].categories;
+    if (fallback && Object.prototype.hasOwnProperty.call(fallback, cat)) {
+      return fallback[cat];
+    }
+    return String(cat);
+  }
+
+  function attrTagline(a) {
+    if (!a) return "";
+    const entry = getAttrPackEntry(a);
+    if (entry && entry.tagline) return entry.tagline;
+    return (typeof a === "object" && a.tagline) || "";
+  }
+
+  function attrDesc(a) {
+    if (!a) return "";
+    const entry = getAttrPackEntry(a);
+    if (entry && entry.description) return entry.description;
+    return (typeof a === "object" && a.description) || "";
+  }
+
+  function attrHighlights(a) {
+    if (!a) return [];
+    const entry = getAttrPackEntry(a);
+    if (entry && Array.isArray(entry.highlights) && entry.highlights.length) {
+      return entry.highlights;
+    }
+    return (typeof a === "object" && Array.isArray(a.highlights)) ? a.highlights : [];
+  }
+
+  function attrAccess(a) {
+    if (!a) return "";
+    const entry = getAttrPackEntry(a);
+    if (entry && entry.access) return entry.access;
+    return (typeof a === "object" && a.access) || "";
+  }
+
+  function attrBestSeason(a) {
+    if (!a) return "";
+    const entry = getAttrPackEntry(a);
+    if (entry && entry.bestSeason) return entry.bestSeason;
+    return (typeof a === "object" && a.bestSeason) || "";
+  }
+
+  function attrHours(a) {
+    if (!a) return "";
+    const entry = getAttrPackEntry(a);
+    if (entry && entry.hours) return entry.hours;
+    return (typeof a === "object" && a.hours) || "";
+  }
+
+  function regionLabel(regionKey) {
+    if (!regionKey) return "";
+    return t(`regions.${regionKey}`);
+  }
+
+  /* -------------------- DOM & Lifecycle -------------------- */
+  function syncDocumentLang() {
+    if (typeof document === "undefined" || !document.documentElement) return;
+    const meta = getLangMeta(currentLang);
+    document.documentElement.lang = meta.htmlLang;
+    document.documentElement.dataset.lang = currentLang;
+  }
+
+  function applyDOM(root) {
+    const scope = root || (typeof document !== "undefined" ? document : null);
+    if (!scope || !scope.querySelectorAll) return;
+
+    scope.querySelectorAll("[data-i18n]").forEach((node) => {
+      const key = node.getAttribute("data-i18n");
+      if (key) node.textContent = t(key);
+    });
+    scope.querySelectorAll("[data-i18n-html]").forEach((node) => {
+      const key = node.getAttribute("data-i18n-html");
+      if (key) node.innerHTML = t(key);
+    });
+    scope.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
+      const key = node.getAttribute("data-i18n-placeholder");
+      if (key) node.setAttribute("placeholder", t(key));
+    });
+    scope.querySelectorAll("[data-i18n-title]").forEach((node) => {
+      const key = node.getAttribute("data-i18n-title");
+      if (key) node.setAttribute("title", t(key));
+    });
+    scope.querySelectorAll("[data-i18n-aria]").forEach((node) => {
+      const key = node.getAttribute("data-i18n-aria");
+      if (key) node.setAttribute("aria-label", t(key));
+    });
+
+    if (scope === document) {
+      document.title = t("app.title");
+    }
+  }
+
+  function getLang() {
+    return currentLang;
+  }
+
+  async function setLang(lang) {
+    const next = normalizeLang(lang);
+    const prev = currentLang;
+    if (next !== "zh-TW") {
+      await loadPack(next);
+    }
+    currentLang = next;
+    syncDocumentLang();
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch (_) {}
+    applyDOM();
+    listeners.forEach((fn) => {
+      try {
+        fn(next, prev);
+      } catch (err) {
+        console.error("[I18N] Listener error:", err);
+      }
+    });
+    return next;
+  }
+
+  function onChange(fn) {
+    if (typeof fn !== "function") return () => {};
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  }
+
+  async function init(options = {}) {
+    if (options && options.dataBaseUrl) {
+      setDataBase(options.dataBaseUrl);
+    }
+    const initial = options && options.lang
+      ? normalizeLang(options.lang)
+      : readSavedLang();
+    return setLang(initial);
+  }
+
+  // Initialize synchronously from saved preference so getLang() is immediately accurate
+  currentLang = readSavedLang();
+  syncDocumentLang();
+
+  window.I18N = {
+    LANGS,
+    UI,
+    getLang,
+    getLangMeta,
+    setLang,
+    init,
+    loadPack,
+    hasPack,
+    getPack,
+    onChange,
+    t,
+    prefName,
+    prefShortName,
+    prefRegion,
+    prefCapital,
+    prefTagline,
+    attrName,
+    attrSubName,
+    attrMuni,
+    attrCategory,
+    attrTagline,
+    attrDesc,
+    attrHighlights,
+    attrAccess,
+    attrBestSeason,
+    attrHours,
+    regionLabel,
+    applyDOM,
+    setDataBase,
+    getDataBase,
+  };
+})();

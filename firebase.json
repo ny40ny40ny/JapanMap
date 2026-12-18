@@ -1,0 +1,19 @@
+{
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "日本旅圖 Japan Explorer",
+        "supportEmail": "ny40ny40ny@gmail.com",
+        "authorizedRedirectUris": [
+          "https://japanmap-atlas-ny40.firebaseapp.com/__/auth/handler"
+        ]
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json",
+    "database": "(default)",
+    "location": "asia-east1"
+  }
+}
