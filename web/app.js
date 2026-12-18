@@ -35,21 +35,26 @@
 
   function getInsetBox() {
     if (stageWidth <= 600) {
-      return { x: 10, y: 112, w: 116, h: 92 };
+      return { x: 10, y: 102, w: 112, h: 88 };
     }
     if (stageWidth <= 900) {
-      return { x: 12, y: 116, w: 146, h: 114 };
+      return { x: 12, y: 106, w: 140, h: 108 };
     }
     return { x: 22, y: 132, w: 196, h: 152 };
   }
 
   function getViewportInsets(drawerOpen) {
     const mobile = isMobileViewport();
+    const topBarEl = document.querySelector(".top-bar");
+    const topBarBottom = topBarEl ? Math.round(topBarEl.getBoundingClientRect().bottom) : 56;
     const isPeek = el.drawer.classList.contains("peek");
-    const top = mobile ? (state.mode === "japan" ? 112 : 96) : 76;
+    const isExpanded = el.drawer.classList.contains("expanded");
+    const top = mobile ? (state.mode === "japan" ? topBarBottom + 46 : topBarBottom + 8) : 76;
     const right = !mobile && drawerOpen ? 468 : 0;
     const bottom = mobile
-      ? (drawerOpen ? (isPeek ? 128 : Math.round(stageHeight * 0.47) + 48) : 64)
+      ? (drawerOpen
+          ? (isPeek ? 104 : isExpanded ? Math.round(stageHeight * 0.84) + 12 : Math.round(stageHeight * 0.56) + 48)
+          : 60)
       : 48;
     return { top, right, bottom };
   }
@@ -155,8 +160,10 @@
     fontSelect: document.getElementById("font-select"),
 
     drawer: document.getElementById("side-drawer"),
+    drawerScrollWrap: document.getElementById("drawer-scroll-wrap"),
     mobileSheetBar: document.getElementById("mobile-sheet-bar"),
-    sheetToggleLabel: document.getElementById("sheet-toggle-label"),
+    btnSheetExpand: document.getElementById("btn-sheet-expand"),
+    btnSheetPeek: document.getElementById("btn-sheet-peek"),
     drawerKicker: document.getElementById("drawer-kicker"),
     drawerTitle: document.getElementById("drawer-title"),
     drawerSubtitle: document.getElementById("drawer-subtitle"),
@@ -1425,33 +1432,47 @@
     );
   }
 
-  /* -------------------- Drawer Rendering -------------------- */
+  /* -------------------- Drawer Rendering (3-State Mobile Sheet) -------------------- */
+  function setMobileSheetState(sheetState) {
+    el.drawer.classList.remove("peek", "expanded");
+    el.app.classList.remove("mobile-sheet-open", "mobile-sheet-peek", "mobile-sheet-expanded");
+    if (sheetState === "peek") {
+      el.drawer.classList.add("peek");
+      el.app.classList.add("mobile-sheet-peek");
+      if (el.btnSheetExpand) el.btnSheetExpand.textContent = "展開全部";
+      if (el.btnSheetPeek) {
+        el.btnSheetPeek.textContent = "展開列表";
+        el.btnSheetPeek.classList.add("accent");
+      }
+    } else if (sheetState === "expanded") {
+      el.drawer.classList.add("expanded");
+      el.app.classList.add("mobile-sheet-expanded");
+      if (el.btnSheetExpand) el.btnSheetExpand.textContent = "恢復半屏";
+      if (el.btnSheetPeek) {
+        el.btnSheetPeek.textContent = "收合看地圖";
+        el.btnSheetPeek.classList.remove("accent");
+      }
+    } else {
+      el.app.classList.add("mobile-sheet-open");
+      if (el.btnSheetExpand) el.btnSheetExpand.textContent = "展開全部";
+      if (el.btnSheetPeek) {
+        el.btnSheetPeek.textContent = "收合看地圖";
+        el.btnSheetPeek.classList.remove("accent");
+      }
+    }
+  }
+
   function openDrawer() {
-    el.drawer.classList.remove("closed", "peek");
+    el.drawer.classList.remove("closed");
     el.mapHint.classList.add("shifted");
-    el.app.classList.add("mobile-sheet-open");
-    el.app.classList.remove("mobile-sheet-peek");
-    if (el.sheetToggleLabel) el.sheetToggleLabel.textContent = "收合看地圖";
+    setMobileSheetState("half");
   }
 
   function closeDrawer() {
     el.drawer.classList.add("closed");
-    el.drawer.classList.remove("peek");
+    el.drawer.classList.remove("peek", "expanded");
     el.mapHint.classList.remove("shifted");
-    el.app.classList.remove("mobile-sheet-open", "mobile-sheet-peek");
-  }
-
-  function toggleMobileSheetPeek() {
-    if (!isMobileViewport() || el.drawer.classList.contains("closed")) return;
-    const isNowPeek = el.drawer.classList.toggle("peek");
-    el.app.classList.toggle("mobile-sheet-peek", isNowPeek);
-    el.app.classList.toggle("mobile-sheet-open", !isNowPeek);
-    if (el.sheetToggleLabel) {
-      el.sheetToggleLabel.textContent = isNowPeek ? "展開景點列表" : "收合看地圖";
-    }
-    if (state.mode === "prefecture" && state.selectedPrefCode) {
-      focusPrefectureCamera(state.selectedPrefCode, 280);
-    }
+    el.app.classList.remove("mobile-sheet-open", "mobile-sheet-peek", "mobile-sheet-expanded");
   }
 
   function renderPrefectureDrawer() {
@@ -1503,6 +1524,7 @@
   function renderDrawerCards() {
     if (!state.selectedPrefCode) return;
     el.drawerBody.scrollTop = 0;
+    if (el.drawerScrollWrap) el.drawerScrollWrap.scrollTop = 0;
     const pref = state.prefByCode.get(state.selectedPrefCode);
 
     if (state.selectedMuniCode) {
@@ -1890,8 +1912,51 @@
         else el.searchDropdown.classList.add("hidden");
       });
     }
+    if (el.btnSheetExpand) {
+      el.btnSheetExpand.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isExp = el.drawer.classList.contains("expanded");
+        setMobileSheetState(isExp ? "half" : "expanded");
+        if (isExp && state.mode === "prefecture" && state.selectedPrefCode) {
+          focusPrefectureCamera(state.selectedPrefCode, 260);
+        }
+      });
+    }
+    if (el.btnSheetPeek) {
+      el.btnSheetPeek.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const isPeek = el.drawer.classList.contains("peek");
+        setMobileSheetState(isPeek ? "half" : "peek");
+        if (state.mode === "prefecture" && state.selectedPrefCode) {
+          focusPrefectureCamera(state.selectedPrefCode, 260);
+        }
+      });
+    }
     if (el.mobileSheetBar) {
-      el.mobileSheetBar.addEventListener("click", toggleMobileSheetPeek);
+      let sheetTouchStartY = 0;
+      el.mobileSheetBar.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button")) return;
+        sheetTouchStartY = e.clientY;
+      });
+      el.mobileSheetBar.addEventListener("pointerup", (e) => {
+        if (e.target.closest("button")) return;
+        const dy = e.clientY - sheetTouchStartY;
+        const isPeek = el.drawer.classList.contains("peek");
+        const isExp = el.drawer.classList.contains("expanded");
+        if (dy < -24) {
+          // Swipe up -> expand
+          setMobileSheetState(isPeek ? "half" : "expanded");
+        } else if (dy > 24) {
+          // Swipe down -> collapse step
+          setMobileSheetState(isExp ? "half" : "peek");
+          if (state.mode === "prefecture" && state.selectedPrefCode) {
+            focusPrefectureCamera(state.selectedPrefCode, 260);
+          }
+        } else {
+          // Simple tap on drag handle cycles half <-> expanded
+          setMobileSheetState(isPeek ? "half" : isExp ? "half" : "expanded");
+        }
+      });
     }
 
     el.btnToggleIslands.addEventListener("click", () => {

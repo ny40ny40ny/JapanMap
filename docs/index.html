@@ -124,30 +124,35 @@
 
     <!-- Right Sliding Explorer Drawer (Bottom Sheet on Mobile) -->
     <aside class="side-drawer closed" id="side-drawer">
-      <div class="mobile-sheet-bar" id="mobile-sheet-bar" title="點擊展開或收合景點面板">
+      <div class="mobile-sheet-bar" id="mobile-sheet-bar">
         <span class="sheet-pill"></span>
-        <span class="sheet-toggle-label" id="sheet-toggle-label">收合看地圖</span>
-      </div>
-      <div class="drawer-header" id="drawer-header">
-        <div class="drawer-title-group">
-          <div class="drawer-kicker" id="drawer-kicker">地區探索</div>
-          <h2 id="drawer-title">請選擇都道府縣</h2>
-          <p id="drawer-subtitle"></p>
+        <div class="sheet-bar-actions">
+          <button type="button" class="sheet-mode-btn" id="btn-sheet-expand">展開全部</button>
+          <button type="button" class="sheet-mode-btn" id="btn-sheet-peek">收合看地圖</button>
         </div>
-        <button class="drawer-close" id="btn-drawer-close" title="關閉側欄">✕</button>
       </div>
-
-      <!-- Sub-district Quick Selector Strip -->
-      <div class="district-strip hidden" id="district-strip">
-        <div class="strip-label">
-          <span>精選子行政區</span>
-          <button class="link-btn" id="btn-show-all-pref">檢視全縣景點</button>
+      <div class="drawer-scroll-wrap" id="drawer-scroll-wrap">
+        <div class="drawer-header" id="drawer-header">
+          <div class="drawer-title-group">
+            <div class="drawer-kicker" id="drawer-kicker">地區探索</div>
+            <h2 id="drawer-title">請選擇都道府縣</h2>
+            <p id="drawer-subtitle"></p>
+          </div>
+          <button class="drawer-close" id="btn-drawer-close" title="關閉側欄">✕</button>
         </div>
-        <div class="district-chips" id="district-chips"></div>
-      </div>
 
-      <!-- Cards Container -->
-      <div class="drawer-body" id="drawer-body"></div>
+        <!-- Sub-district Quick Selector Strip -->
+        <div class="district-strip hidden" id="district-strip">
+          <div class="strip-label">
+            <span>精選子行政區</span>
+            <button class="link-btn" id="btn-show-all-pref">檢視全縣景點</button>
+          </div>
+          <div class="district-chips" id="district-chips"></div>
+        </div>
+
+        <!-- Cards Container -->
+        <div class="drawer-body" id="drawer-body"></div>
+      </div>
     </aside>
 
     <!-- Attraction Detail Full-View Modal -->
