@@ -3260,8 +3260,8 @@
     if (pEl) pEl.textContent = t("rail.loading");
     try {
       const [linesPayload, stationsArr] = await Promise.all([
-        fetch("./data/rail_lines.json?v=1797608228").then((r) => r.json()),
-        fetch("./data/rail_stations.json?v=1797608228").then((r) => r.json()),
+        fetch("./data/rail_lines.json?v=1797608865").then((r) => r.json()),
+        fetch("./data/rail_stations.json?v=1797608865").then((r) => r.json()),
       ]);
       state.rawRailMeta = linesPayload.meta || null;
       state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -5832,8 +5832,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797608228").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797608228").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797608865").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797608865").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 
