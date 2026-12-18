@@ -19,6 +19,7 @@ import {
   deleteDoc,
   onSnapshot,
   query,
+  where,
   orderBy,
   limit,
   serverTimestamp,
@@ -243,11 +244,117 @@ async function submitFeedback({ category, rating, message, pageContext = "" }) {
   return ref.id;
 }
 
+function normalizeCommunityDoc(d) {
+  const data = d.data() || {};
+  return {
+    id: `comm-${d.id}`,
+    docId: d.id,
+    prefCode: String(data.prefCode || ""),
+    municipalityCode: String(data.municipalityCode || ""),
+    municipalityName: String(data.municipalityName || ""),
+    name: String(data.name || ""),
+    nameJa: String(data.nameJa || data.name || ""),
+    category: String(data.category || "私房景點"),
+    tagline: String(data.tagline || ""),
+    description: String(data.description || ""),
+    highlights: [],
+    access: String(data.access || ""),
+    bestSeason: String(data.bestSeason || ""),
+    hours: String(data.hours || ""),
+    images: Array.isArray(data.images) ? data.images : [],
+    authorUid: String(data.authorUid || ""),
+    authorName: String(data.authorName || ""),
+    authorEmail: String(data.authorEmail || ""),
+    status: String(data.status || "pending"),
+    createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : 0,
+    isCommunity: true,
+    isCustom: true,
+  };
+}
+
+async function fetchApprovedCommunityByPref(prefCode) {
+  const q = query(
+    collection(db, "communityAttractions"),
+    where("status", "==", "approved"),
+    where("prefCode", "==", String(prefCode)),
+    limit(100)
+  );
+  const snap = await getDocs(q);
+  const list = [];
+  snap.forEach((d) => list.push(normalizeCommunityDoc(d)));
+  return list;
+}
+
+async function fetchMyCommunityAttractions() {
+  if (!currentUser) return [];
+  const q = query(
+    collection(db, "communityAttractions"),
+    where("authorUid", "==", currentUser.uid),
+    limit(100)
+  );
+  const snap = await getDocs(q);
+  const list = [];
+  snap.forEach((d) => list.push(normalizeCommunityDoc(d)));
+  return list;
+}
+
+async function submitCommunityAttraction(payload) {
+  if (!currentUser) throw new Error("NOT_SIGNED_IN");
+  const cleanImages = Array.isArray(payload.images)
+    ? payload.images.filter((u) => typeof u === "string" && u.length <= 155000).slice(0, 3)
+    : [];
+  const docData = {
+    prefCode: String(payload.prefCode || "").slice(0, 2),
+    municipalityCode: String(payload.municipalityCode || "").slice(0, 10),
+    municipalityName: String(payload.municipalityName || "").trim().slice(0, 80),
+    name: String(payload.name || "").trim().slice(0, 80),
+    nameJa: String(payload.nameJa || payload.name || "").trim().slice(0, 80),
+    category: String(payload.category || "私房景點").trim().slice(0, 40),
+    tagline: String(payload.tagline || "").trim().slice(0, 160),
+    description: String(payload.description || "").trim().slice(0, 1500),
+    access: String(payload.access || "").trim().slice(0, 200),
+    bestSeason: String(payload.bestSeason || "四季皆宜").trim().slice(0, 80),
+    hours: String(payload.hours || "").trim().slice(0, 120),
+    images: cleanImages,
+    authorUid: currentUser.uid,
+    authorName: (currentUser.displayName || "").slice(0, 120),
+    authorEmail: "",
+    status: "pending",
+    createdAt: serverTimestamp(),
+  };
+  const ref = await addDoc(collection(db, "communityAttractions"), docData);
+  return {
+    ...docData,
+    id: `comm-${ref.id}`,
+    docId: ref.id,
+    highlights: [],
+    createdAtMs: Date.now(),
+    isCommunity: true,
+    isCustom: true,
+  };
+}
+
+async function deleteCommunityAttraction(docId) {
+  if (!currentUser) throw new Error("NOT_SIGNED_IN");
+  await deleteDoc(doc(db, "communityAttractions", docId));
+}
+
+async function updateCommunityAttractionStatus(docId, status) {
+  if (!isAdminUser()) throw new Error("NOT_ADMIN");
+  const allowed = new Set(["pending", "approved", "rejected"]);
+  if (!allowed.has(status)) throw new Error("INVALID_STATUS");
+  await updateDoc(doc(db, "communityAttractions", docId), {
+    status,
+    reviewedAt: serverTimestamp(),
+  });
+}
+
 async function fetchAdminDashboardData() {
   if (!isAdminUser()) throw new Error("NOT_ADMIN");
-  const [usersSnap, fbSnap] = await Promise.all([
+  const [usersSnap, fbSnap, commSnap] = await Promise.all([
     getDocs(collection(db, "users")),
     getDocs(query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(300))),
+    getDocs(query(collection(db, "communityAttractions"), orderBy("createdAt", "desc"), limit(300))),
   ]);
 
   const users = [];
@@ -283,7 +390,17 @@ async function fetchAdminDashboardData() {
     });
   });
 
-  return { users, feedbacks };
+  const emailByUid = new Map(users.map((u) => [u.uid, u.email]));
+  const communityAttractions = [];
+  commSnap.forEach((d) => {
+    const item = normalizeCommunityDoc(d);
+    if (!item.authorEmail && item.authorUid && emailByUid.has(item.authorUid)) {
+      item.authorEmail = emailByUid.get(item.authorUid);
+    }
+    communityAttractions.push(item);
+  });
+
+  return { users, feedbacks, communityAttractions };
 }
 
 async function updateFeedbackStatus(feedbackId, status) {
@@ -379,6 +496,11 @@ window.FirebaseClient = {
   signOutUser,
   syncUserProfileAndFavorites,
   submitFeedback,
+  fetchApprovedCommunityByPref,
+  fetchMyCommunityAttractions,
+  submitCommunityAttraction,
+  deleteCommunityAttraction,
+  updateCommunityAttractionStatus,
   fetchAdminDashboardData,
   updateFeedbackStatus,
   deleteFeedback,

@@ -63,6 +63,35 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable)
 //   - reviewedAt: timestamp (optional, Admin update only)
 //
+// Collection: communityAttractions
+// Document ID: {attractionId} (auto-generated)
+// Access:
+//   - read: public (including unauthenticated) ONLY when status == 'approved';
+//           verified Admin can read/list all; authenticated authors can read/list their own
+//           submissions (resource.data.authorUid == request.auth.uid)
+//   - create: any authenticated Google user (status locked to 'pending', authorUid locked to auth.uid)
+//   - update: verified Admin ONLY (can only update status and reviewedAt; all author fields immutable)
+//   - delete: verified Admin OR the authenticated author (resource.data.authorUid == request.auth.uid)
+// Fields:
+//   - prefCode: string (required, immutable, exact 2-digit string) - prefecture code (e.g., '13')
+//   - municipalityCode: string (required, immutable, trimmed size >= 4, size <= 10) - municipality code
+//   - municipalityName: string (required, immutable, trimmed size >= 1, size <= 80) - municipality name
+//   - name: string (required, immutable, trimmed size >= 1, size <= 80) - attraction name
+//   - nameJa: string (optional, immutable, size <= 80) - Japanese attraction name
+//   - category: string (required, immutable, trimmed size >= 1, size <= 40) - category label
+//   - tagline: string (optional, immutable, size <= 160) - short highlight tagline
+//   - description: string (optional, immutable, size <= 1500) - detailed description
+//   - access: string (optional, immutable, size <= 200) - transit / access notes
+//   - bestSeason: string (optional, immutable, size <= 80) - recommended season
+//   - hours: string (optional, immutable, size <= 120) - opening hours
+//   - images: list<string> (required, immutable, size <= 3; each element HTTPS URL <= 2048 chars or JPEG data URL <= 160000 chars)
+//   - authorUid: string (required, immutable, == request.auth.uid on create) - submitter UID
+//   - authorName: string | null (optional, immutable, size <= 120) - submitter display name
+//   - authorEmail: string | null (optional, immutable, valid email or empty string, size <= 200, must match token email if non-empty)
+//   - status: string (required, 'pending' on create; enum: pending | approved | rejected on Admin update)
+//   - createdAt: timestamp (required, immutable)
+//   - reviewedAt: timestamp (optional, Admin update only)
+//
 // All other collections and subcollections are explicitly denied.
 // ===============================================================
 
@@ -128,6 +157,12 @@ service cloud.firestore {
       return !(field in data) || data[field] is timestamp;
     }
 
+    // Validate an optional string with a strict maximum length
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
     // Validate an optional nullable string with a strict maximum length
     function isValidOptionalNullableString(data, field, maxLen) {
       return !(field in data) ||
@@ -166,6 +201,22 @@ service cloud.firestore {
            listData[listData.size() - 1] is string &&
            listData[listData.size() - 1].size() >= 1 &&
            listData[listData.size() - 1].size() <= 120));
+    }
+
+    // Validate a single community attraction image (HTTPS URL or compressed JPEG data URL)
+    function isValidCommunityImage(img) {
+      return img is string &&
+        ((img.size() >= 9 && img.size() <= 2048 && img[0:8] == 'https://') ||
+         (img.size() >= 24 && img.size() <= 160000 && img[0:23] == 'data:image/jpeg;base64,'));
+    }
+
+    // Validate a bounded list of up to 3 community attraction images (inspects every element)
+    function isValidCommunityImageList(images) {
+      return images is list &&
+        images.size() <= 3 &&
+        (images.size() < 1 || isValidCommunityImage(images[0])) &&
+        (images.size() < 2 || isValidCommunityImage(images[1])) &&
+        (images.size() < 3 || isValidCommunityImage(images[2]));
     }
 
     // Ensure immutable fields have not changed on update
@@ -295,6 +346,140 @@ service cloud.firestore {
         ]);
     }
 
+    // Validate shared communityAttraction payload fields (types, formats, and length bounds)
+    function isValidCommunityAttractionContent(data) {
+      return data.prefCode is string &&
+        data.prefCode.size() == 2 &&
+        data.prefCode.matches('^[0-9]{2}$') &&
+        data.municipalityCode is string &&
+        data.municipalityCode.trim().size() >= 4 &&
+        data.municipalityCode.size() >= 4 &&
+        data.municipalityCode.size() <= 10 &&
+        data.municipalityName is string &&
+        data.municipalityName.trim().size() >= 1 &&
+        data.municipalityName.size() <= 80 &&
+        data.name is string &&
+        data.name.trim().size() >= 1 &&
+        data.name.size() <= 80 &&
+        isValidOptionalString(data, 'nameJa', 80) &&
+        data.category is string &&
+        data.category.trim().size() >= 1 &&
+        data.category.size() <= 40 &&
+        isValidOptionalString(data, 'tagline', 160) &&
+        isValidOptionalString(data, 'description', 1500) &&
+        isValidOptionalString(data, 'access', 200) &&
+        isValidOptionalString(data, 'bestSeason', 80) &&
+        isValidOptionalString(data, 'hours', 120) &&
+        isValidCommunityImageList(data.images) &&
+        data.authorUid is string &&
+        data.authorUid.size() >= 1 &&
+        data.authorUid.size() <= 128 &&
+        isValidOptionalNullableString(data, 'authorName', 120) &&
+        isValidOptionalNullableEmail(data, 'authorEmail', 200) &&
+        data.createdAt is timestamp;
+    }
+
+    // Validate communityAttractions/{attractionId} on user create
+    function isValidCommunityAttractionCreate(data) {
+      return hasOnlyAllowedFields(data, [
+          'prefCode',
+          'municipalityCode',
+          'municipalityName',
+          'name',
+          'nameJa',
+          'category',
+          'tagline',
+          'description',
+          'access',
+          'bestSeason',
+          'hours',
+          'images',
+          'authorUid',
+          'authorName',
+          'authorEmail',
+          'status',
+          'createdAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'prefCode',
+          'municipalityCode',
+          'municipalityName',
+          'name',
+          'category',
+          'images',
+          'authorUid',
+          'status',
+          'createdAt'
+        ]) &&
+        data.authorUid == request.auth.uid &&
+        isValidCommunityAttractionContent(data) &&
+        (!('authorEmail' in data) ||
+         data.authorEmail == null ||
+         data.authorEmail == '' ||
+         !('email' in request.auth.token) ||
+         data.authorEmail == request.auth.token.email) &&
+        data.status is string &&
+        data.status == 'pending';
+    }
+
+    // Validate communityAttractions/{attractionId} on Admin moderation update
+    function isValidCommunityAttractionUpdate(data) {
+      return hasOnlyAllowedFields(data, [
+          'prefCode',
+          'municipalityCode',
+          'municipalityName',
+          'name',
+          'nameJa',
+          'category',
+          'tagline',
+          'description',
+          'access',
+          'bestSeason',
+          'hours',
+          'images',
+          'authorUid',
+          'authorName',
+          'authorEmail',
+          'status',
+          'createdAt',
+          'reviewedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'prefCode',
+          'municipalityCode',
+          'municipalityName',
+          'name',
+          'category',
+          'images',
+          'authorUid',
+          'status',
+          'createdAt'
+        ]) &&
+        data.authorUid == resource.data.authorUid &&
+        isValidCommunityAttractionContent(data) &&
+        data.status is string &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isValidOptionalTimestamp(data, 'reviewedAt') &&
+        areImmutableFieldsUnchanged([
+          'prefCode',
+          'municipalityCode',
+          'municipalityName',
+          'name',
+          'nameJa',
+          'category',
+          'tagline',
+          'description',
+          'access',
+          'bestSeason',
+          'hours',
+          'images',
+          'authorUid',
+          'authorName',
+          'authorEmail',
+          'createdAt'
+        ]);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -342,6 +527,23 @@ service cloud.firestore {
 
       // Only verified Admin can delete feedback
       allow delete: if isAdmin();
+    }
+
+    match /communityAttractions/{attractionId} {
+      // Public/unauthenticated read ONLY for approved docs; Admin reads all; authors read own submissions
+      allow read: if resource.data.status == 'approved' ||
+        isAdmin() ||
+        (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+
+      // Any Google-authenticated user can submit a valid attraction locked to 'pending' status
+      allow create: if isAuthenticated() && isValidCommunityAttractionCreate(request.resource.data);
+
+      // Only verified Admin can moderate status/reviewedAt (all user-submitted fields remain immutable)
+      allow update: if isAdmin() && isValidCommunityAttractionUpdate(request.resource.data);
+
+      // Verified Admin or the authenticated author can delete the attraction
+      allow delete: if isAdmin() ||
+        (isAuthenticated() && resource.data.authorUid == request.auth.uid);
     }
 
     // Explicit default deny for all other documents and subcollections

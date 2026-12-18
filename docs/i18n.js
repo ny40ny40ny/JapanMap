@@ -403,6 +403,22 @@
         userFavs: "收藏 {n} 景點",
         userLastActive: "最後活躍：{time}",
         userJoined: "首次登入：{time}",
+        tabSubmissions: "景點審核（{n}）",
+        subPending: "待審核",
+        subApproved: "已公開",
+        subRejected: "已拒絕",
+        subApproveBtn: "✅ 核准公開",
+        subRejectBtn: "⛔ 拒絕",
+        subEmpty: "目前沒有符合條件的社群投稿景點。",
+        subDeleteConfirm: "確定要永久刪除這筆投稿景點嗎？",
+      },
+      community: {
+        badgeApproved: "社群投稿",
+        badgePending: "⏳ 待審核（僅自己可見）",
+        badgeRejected: "未通過審核",
+        submitNotice: "投稿景點將送交管理員審核，核准後會公開給所有使用者瀏覽（最多可選 3 張相片，自動壓縮加速載入）。",
+        submittedAlert: "已送出景點投稿！待管理員核准後將公開顯示，您現在已可於地圖上預覽。",
+        authorBy: "由 {name} 投稿分享",
       },
     },
 
@@ -792,6 +808,22 @@
         userFavs: "{n} favorites",
         userLastActive: "Last active: {time}",
         userJoined: "Joined: {time}",
+        tabSubmissions: "Submissions ({n})",
+        subPending: "Pending",
+        subApproved: "Approved",
+        subRejected: "Rejected",
+        subApproveBtn: "✅ Approve",
+        subRejectBtn: "⛔ Reject",
+        subEmpty: "No community attraction submissions match this filter.",
+        subDeleteConfirm: "Permanently delete this community submission?",
+      },
+      community: {
+        badgeApproved: "Community",
+        badgePending: "⏳ Pending Review (Only visible to you)",
+        badgeRejected: "Not Approved",
+        submitNotice: "Submitted attractions go through admin review before appearing publicly (up to 3 auto-compressed photos).",
+        submittedAlert: "Attraction submitted for review! You can preview it on the map right away while awaiting approval.",
+        authorBy: "Shared by {name}",
       },
     },
 
@@ -1181,6 +1213,22 @@
         userFavs: "お気に入り {n} 件",
         userLastActive: "最終利用：{time}",
         userJoined: "初回登録：{time}",
+        tabSubmissions: "スポット審査（{n}）",
+        subPending: "審査待ち",
+        subApproved: "公開済",
+        subRejected: "却下",
+        subApproveBtn: "✅ 承認して公開",
+        subRejectBtn: "⛔ 却下",
+        subEmpty: "該当するユーザー投稿スポットはありません。",
+        subDeleteConfirm: "この投稿スポットを完全に削除しますか？",
+      },
+      community: {
+        badgeApproved: "コミュニティ投稿",
+        badgePending: "⏳ 審査待ち（自分のみ表示）",
+        badgeRejected: "非承認",
+        submitNotice: "投稿されたスポットは管理者の承認後に全ユーザーへ公開されます（写真は最大3枚・自動圧縮）。",
+        submittedAlert: "スポットを投稿しました！承認されると全員に公開されます（審査中もご自身の画面では確認できます）。",
+        authorBy: "{name} さんによる投稿",
       },
     },
   };
@@ -1248,7 +1296,7 @@
     if (packs[code]) return packs[code];
     if (inflightLoads[code]) return inflightLoads[code];
 
-    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797609607`;
+    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797610293`;
     inflightLoads[code] = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);

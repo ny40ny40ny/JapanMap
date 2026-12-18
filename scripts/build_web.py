@@ -164,7 +164,7 @@ WEB_STORAGE_HELPERS = """  /* -------------------- Web LocalStorage & Image Pick
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 720;
+          const maxW = 640;
           const ratio = img.width > maxW ? maxW / img.width : 1;
           const w = Math.max(1, Math.round(img.width * ratio));
           const h = Math.max(1, Math.round(img.height * ratio));
@@ -173,7 +173,7 @@ WEB_STORAGE_HELPERS = """  /* -------------------- Web LocalStorage & Image Pick
           c.height = h;
           const cx = c.getContext("2d");
           cx.drawImage(img, 0, 0, w, h);
-          resolve(c.toDataURL("image/jpeg", 0.78));
+          resolve(c.toDataURL("image/jpeg", 0.7));
         };
         img.onerror = () => resolve(null);
         img.src = reader.result;
@@ -262,7 +262,7 @@ def build_app_js() -> None:
     return new Promise((resolve) => {
       input.value = "";
       input.onchange = async () => {
-        const files = Array.from(input.files || []).slice(0, 8);
+        const files = Array.from(input.files || []).slice(0, 3);
         const urls = [];
         for (const f of files) {
           const dataUrl = await resizeFileToDataUrl(f);
@@ -306,9 +306,20 @@ def build_app_js() -> None:
         """    el.btnDetailDelete.addEventListener("click", async () => {
       const aid = state.activeDetailId;
       if (!aid) return;
-      if (!confirm("確定要刪除這個自訂景點嗎？")) return;
-      state.customAttractions = state.customAttractions.filter((a) => a.id !== aid);
-      invalidateAttractionCache();
+      const target = allAttractions().find((a) => a.id === aid);
+      if (!confirm(t("detail.deleteConfirm"))) return;
+      if (target && target.isCommunity && target.docId && window.FirebaseClient) {
+        try {
+          await window.FirebaseClient.deleteCommunityAttraction(target.docId);
+          removeCommunityAttractionLocal(target.id, target.prefCode);
+        } catch (err) {
+          alert(err.message || "Delete failed");
+          return;
+        }
+      } else {
+        state.customAttractions = state.customAttractions.filter((a) => a.id !== aid);
+        invalidateAttractionCache();
+      }
       state.favorites.delete(aid);
       saveWebStore();
       updateFavCount();
@@ -331,32 +342,42 @@ def build_app_js() -> None:
       e.preventDefault();
       const name = el.cfName.value.trim();
       if (!name) return;
-      const newItem = {
-        id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        prefCode: state.cfTargetPref,
-        municipalityCode: state.cfTargetMuni,
-        municipalityName: state.cfTargetMuniName,
-        name,
-        nameJa: el.cfNameJa.value.trim() || name,
-        category: el.cfCategory.value || "自訂景點",
-        tagline: el.cfTagline.value.trim() || "使用者自訂收錄景點",
-        description: el.cfDescription.value.trim() || "尚未填寫詳細介紹。",
-        highlights: [],
-        access: el.cfAccess.value.trim() || "請依當地交通資訊為主",
-        bestSeason: "四季皆宜",
-        hours: el.cfHours.value.trim() || "依現場公告",
-        images: [...state.cfPhotos],
-        isCustom: true,
-      };
-      state.customAttractions.push(newItem);
-      invalidateAttractionCache();
-      saveWebStore();
-      closeCustomModal();
-      if (state.selectedPrefCode) {
-        rebuildActivePins(state.selectedPrefCode);
-        renderDistrictChips();
-        renderDrawerCards();
-        scheduleRender();
+      if (!window.FirebaseClient || !state.user) {
+        openAuthModal({ pendingCustomTarget: { prefCode: state.cfTargetPref, muniCode: state.cfTargetMuni, muniName: state.cfTargetMuniName } });
+        return;
+      }
+      const submitBtn = el.customForm.querySelector("button[type='submit']");
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const created = await window.FirebaseClient.submitCommunityAttraction({
+          prefCode: state.cfTargetPref,
+          municipalityCode: state.cfTargetMuni,
+          municipalityName: state.cfTargetMuniName,
+          name,
+          nameJa: el.cfNameJa.value.trim() || name,
+          category: el.cfCategory.value || "私房景點",
+          tagline: el.cfTagline.value.trim() || "社群旅客推薦景點",
+          description: el.cfDescription.value.trim() || "尚未填寫詳細介紹。",
+          access: el.cfAccess.value.trim() || "請依當地交通資訊為主",
+          bestSeason: "四季皆宜",
+          hours: el.cfHours.value.trim() || "依現場公告",
+          images: state.cfPhotos.slice(0, 3),
+        });
+        state.myCommunityAtts.push(created);
+        invalidateAttractionCache();
+        closeCustomModal();
+        alert(t("community.submittedAlert"));
+        if (state.selectedPrefCode) {
+          rebuildActivePins(state.selectedPrefCode);
+          renderDistrictChips();
+          renderDrawerCards();
+          scheduleRender();
+        }
+      } catch (err) {
+        console.error(err);
+        alert(err.message || "Submit failed");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });""",
         js,

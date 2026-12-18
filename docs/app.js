@@ -177,7 +177,13 @@
     pendingGroupStationName: "",
     pendingOpenGroupsAfterSignIn: false,
     pendingOpenFeedbackAfterSignIn: false,
+    pendingCustomTarget: null,
     mergedCloudFavsUid: null,
+
+    // Community Attractions (Per-Prefecture Lazy Loaded + Cached)
+    communityByPref: new Map(),
+    loadedCommunityPrefs: new Set(),
+    myCommunityAtts: [],
 
     // User Feedback & Admin Dashboard state
     feedbackCategory: "suggestion",
@@ -185,8 +191,9 @@
     adminData: null,
     adminLoading: false,
     adminError: "",
-    adminTab: "feedback", // 'feedback' | 'users'
+    adminTab: "feedback", // 'feedback' | 'submissions' | 'users'
     adminStatusFilter: "all", // 'all' | 'open' | 'reviewed' | 'resolved'
+    adminSubStatusFilter: "pending", // 'pending' | 'approved' | 'rejected' | 'all'
   };
 
   // Projection parameters (computed per viewport size)
@@ -615,7 +622,7 @@
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 720;
+          const maxW = 640;
           const ratio = img.width > maxW ? maxW / img.width : 1;
           const w = Math.max(1, Math.round(img.width * ratio));
           const h = Math.max(1, Math.round(img.height * ratio));
@@ -624,7 +631,7 @@
           c.height = h;
           const cx = c.getContext("2d");
           cx.drawImage(img, 0, 0, w, h);
-          resolve(c.toDataURL("image/jpeg", 0.78));
+          resolve(c.toDataURL("image/jpeg", 0.7));
         };
         img.onerror = () => resolve(null);
         img.src = reader.result;
@@ -908,7 +915,23 @@
 
   function ensureAttractionCache() {
     if (state.attCacheAll) return;
-    const all = [...state.baseAttractions, ...state.customAttractions];
+    const seen = new Set();
+    const all = [];
+    const pushUnique = (list) => {
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (!a || !a.id || seen.has(a.id)) continue;
+        seen.add(a.id);
+        all.push(a);
+      }
+    };
+    pushUnique(state.baseAttractions);
+    pushUnique(state.customAttractions);
+    for (const list of state.communityByPref.values()) {
+      pushUnique(list);
+    }
+    pushUnique(state.myCommunityAtts);
+
     const byPref = new Map();
     const byMuni = new Map();
     for (let i = 0; i < all.length; i++) {
@@ -923,6 +946,55 @@
     state.attCacheAll = all;
     state.attCacheByPref = byPref;
     state.attCacheByMuni = byMuni;
+  }
+
+  async function ensurePrefectureCommunityLoaded(prefCode) {
+    if (state.loadedCommunityPrefs.has(prefCode)) return;
+    if (!window.FirebaseClient || !window.FirebaseClient.fetchApprovedCommunityByPref) return;
+    state.loadedCommunityPrefs.add(prefCode);
+    try {
+      const list = await window.FirebaseClient.fetchApprovedCommunityByPref(prefCode);
+      if (list.length) {
+        state.communityByPref.set(prefCode, list);
+        invalidateAttractionCache();
+      }
+    } catch (err) {
+      state.loadedCommunityPrefs.delete(prefCode);
+      console.warn("Failed to load community attractions for pref", prefCode, err);
+    }
+  }
+
+  async function loadMyCommunityAttractions() {
+    if (!window.FirebaseClient || !window.FirebaseClient.getUser()) {
+      state.myCommunityAtts = [];
+      invalidateAttractionCache();
+      return;
+    }
+    try {
+      state.myCommunityAtts = await window.FirebaseClient.fetchMyCommunityAttractions();
+      invalidateAttractionCache();
+      if (state.mode === "prefecture" && state.selectedPrefCode) {
+        rebuildActivePins(state.selectedPrefCode);
+        if (!el.drawer.classList.contains("closed")) {
+          renderDistrictChips();
+          renderDrawerCards();
+        }
+        scheduleRender();
+      }
+    } catch (err) {
+      console.warn("Failed to load user submissions:", err);
+    }
+  }
+
+  function removeCommunityAttractionLocal(attId, prefCode) {
+    state.myCommunityAtts = state.myCommunityAtts.filter((a) => a.id !== attId);
+    if (prefCode && state.communityByPref.has(prefCode)) {
+      state.communityByPref.set(
+        prefCode,
+        state.communityByPref.get(prefCode).filter((a) => a.id !== attId)
+      );
+    }
+    invalidateAttractionCache();
   }
 
   function allAttractions() {
@@ -1024,7 +1096,7 @@
     return new Promise((resolve) => {
       input.value = "";
       input.onchange = async () => {
-        const files = Array.from(input.files || []).slice(0, 8);
+        const files = Array.from(input.files || []).slice(0, 3);
         const urls = [];
         for (const f of files) {
           const dataUrl = await resizeFileToDataUrl(f);
@@ -1582,8 +1654,11 @@
     el.btnToggleIslands.classList.toggle("hidden", !hasRemoteIslands);
     el.btnToggleIslands.querySelector("span").textContent = t("map.includeIslands");
 
-    // Lazy-load ONLY this prefecture's sub-administrative districts (cached in memory)
-    await ensurePrefectureMunisLoaded(prefCode);
+    // Lazy-load ONLY this prefecture's sub-administrative districts & approved community attractions in parallel (cached!)
+    await Promise.all([
+      ensurePrefectureMunisLoaded(prefCode),
+      ensurePrefectureCommunityLoaded(prefCode),
+    ]);
     if (state.selectedPrefCode !== prefCode) return;
 
     rebuildActivePins(prefCode);
@@ -2214,6 +2289,10 @@
         </div>
       `;
 
+    const commBadge = att.isCommunity
+      ? `<span class="comm-badge${att.status === "pending" ? " pending" : att.status === "rejected" ? " rejected" : ""}">${escapeHtml(att.status === "pending" ? t("community.badgePending") : att.status === "rejected" ? t("community.badgeRejected") : t("community.badgeApproved"))}</span>`
+      : "";
+
     return `
       <div class="attraction-card" data-aid="${escapeHtml(att.id)}">
         <div class="card-media">
@@ -2237,7 +2316,7 @@
           <span class="card-photo-count">${escapeHtml(t("drawer.photoCount", { n: imgs.length }))}</span>
         </div>
         <div class="card-body">
-          <div class="card-loc">${escapeHtml(locLabel)}</div>
+          <div class="card-loc">${escapeHtml(locLabel)}${commBadge}</div>
           <h4 class="card-title">${escapeHtml(aName)}</h4>
           ${aSub ? `<div class="card-ja">${escapeHtml(aSub)}</div>` : ""}
           <p class="card-tagline">${escapeHtml(aTagline)}</p>
@@ -2332,7 +2411,14 @@
     renderDetailGallery(att, imgs);
     updateDetailFavButton(aid);
     updateDetailGroupButton(aid);
-    el.btnDetailDelete.classList.toggle("hidden", !att.isCustom);
+    const canDelete = att.isCommunity
+      ? Boolean(state.user && (state.user.uid === att.authorUid || (window.FirebaseClient && window.FirebaseClient.isAdmin())))
+      : Boolean(att.isCustom);
+    el.btnDetailDelete.classList.toggle("hidden", !canDelete);
+    if (att.isCommunity && att.authorName) {
+      el.detailNameJa.textContent = `${aSub ? aSub + " · " : ""}${t("community.authorBy", { name: att.authorName })}`;
+      el.detailNameJa.style.display = "";
+    }
 
     el.detailBackdrop.classList.remove("hidden");
     el.detailScroll.scrollTop = 0;
@@ -2428,13 +2514,17 @@
 
   /* -------------------- Custom Attraction Modal -------------------- */
   function openCustomModal(prefCode, muniCode, muniName) {
+    if (window.FirebaseClient && !state.user) {
+      openAuthModal({ pendingCustomTarget: { prefCode, muniCode, muniName } });
+      return;
+    }
     const pref = state.prefByCode.get(prefCode);
     state.cfTargetPref = prefCode;
     state.cfTargetMuni = muniCode;
     state.cfTargetMuniName = muniName;
     state.cfPhotos = [];
 
-    el.customLocation.textContent = `${pref ? pref.nameZh : ""} › ${muniName}`;
+    el.customLocation.textContent = `${pref ? prefName(pref) : ""} › ${muniName}`;
     el.customForm.reset();
     renderCfPhotoPreview();
     el.customBackdrop.classList.remove("hidden");
@@ -2602,6 +2692,7 @@
     state.pendingGroupStationName = opts.pendingStationName || "";
     state.pendingOpenGroupsAfterSignIn = Boolean(opts.openGroupsAfter);
     state.pendingOpenFeedbackAfterSignIn = Boolean(opts.openFeedbackAfter);
+    state.pendingCustomTarget = opts.pendingCustomTarget || null;
     if (el.authErrorMsg) {
       el.authErrorMsg.textContent = "";
       el.authErrorMsg.classList.add("hidden");
@@ -2621,6 +2712,7 @@
     state.pendingGroupStationName = "";
     state.pendingOpenGroupsAfterSignIn = false;
     state.pendingOpenFeedbackAfterSignIn = false;
+    state.pendingCustomTarget = null;
   }
 
   async function handleGoogleSignIn() {
@@ -2635,11 +2727,14 @@
       const pendingStnName = state.pendingGroupStationName;
       const openGroups = state.pendingOpenGroupsAfterSignIn;
       const openFeedback = state.pendingOpenFeedbackAfterSignIn;
+      const pendingCustom = state.pendingCustomTarget;
       closeAuthModal();
       if (pendingAid) {
         openGroupPickerModal(pendingAid);
       } else if (pendingStnKey) {
         openGroupPickerModalForStation(pendingStnKey, pendingStnName);
+      } else if (pendingCustom) {
+        openCustomModal(pendingCustom.prefCode, pendingCustom.muniCode, pendingCustom.muniName);
       } else if (openFeedback) {
         openFeedbackModal();
       } else if (openGroups) {
@@ -3034,10 +3129,13 @@
             state.mergedCloudFavsUid = user.uid;
             fb.syncUserProfileAndFavorites(Array.from(state.favorites), { recordLogin: true }).catch(() => {});
           }
+          loadMyCommunityAttractions();
         } else {
           state.groups = [];
           state.selectedGroupId = null;
           state.mergedCloudFavsUid = null;
+          state.myCommunityAtts = [];
+          invalidateAttractionCache();
           setGroupMapFilter(null);
           updateGroupsCount();
         }
@@ -3195,9 +3293,11 @@
       el.adminBody.innerHTML = `<div class="auth-error-box">${escapeHtml(t("admin.loadError", { msg: state.adminError }))}</div>`;
       return;
     }
-    const data = state.adminData || { users: [], feedbacks: [] };
+    const data = state.adminData || { users: [], feedbacks: [], communityAttractions: [] };
     const users = data.users || [];
     const feedbacks = data.feedbacks || [];
+    const submissions = data.communityAttractions || [];
+    const pendingSubsCount = submissions.filter((s) => s.status === "pending").length;
 
     const now = Date.now();
     const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
@@ -3237,10 +3337,58 @@
           }).join("")}
         </div>
       `
-      : "";
+      : state.adminTab === "submissions"
+        ? `
+          <div class="admin-status-filters">
+            ${["pending", "approved", "rejected", "all"].map((st) => {
+              const lblKey = st === "all" ? "admin.statusAll" : st === "pending" ? "admin.subPending" : st === "approved" ? "admin.subApproved" : "admin.subRejected";
+              return `<button type="button" class="rail-toggle-chip${state.adminSubStatusFilter === st ? " active" : ""}" data-admin-sub-filter="${st}">${escapeHtml(t(lblKey))}</button>`;
+            }).join("")}
+          </div>
+        `
+        : "";
 
     let listHtml = "";
-    if (state.adminTab === "feedback") {
+    if (state.adminTab === "submissions") {
+      const filteredSubs = submissions.filter((s) => state.adminSubStatusFilter === "all" || s.status === state.adminSubStatusFilter);
+      if (!filteredSubs.length) {
+        listHtml = `<div class="guide-card"><div class="guide-icon">📍</div><p>${escapeHtml(t("admin.subEmpty"))}</p></div>`;
+      } else {
+        listHtml = `
+          <div class="admin-list">
+            ${filteredSubs.map((s) => {
+              const pref = state.prefByCode.get(s.prefCode);
+              const locStr = `${pref ? prefName(pref) : s.prefCode} › ${s.municipalityName}`;
+              const stClass = s.status === "pending" ? " pending" : s.status === "rejected" ? " rejected" : "";
+              const stText = s.status === "pending" ? t("admin.subPending") : s.status === "approved" ? t("admin.subApproved") : t("admin.subRejected");
+              const thumbsHtml = (s.images || []).length
+                ? `<div class="admin-sub-thumbs">${s.images.map((u, idx) => `<img src="${escapeHtml(u)}" data-sub-lb-id="${escapeHtml(s.docId)}" data-sub-lb-idx="${idx}" alt="" />`).join("")}</div>`
+                : "";
+              return `
+                <div class="admin-fb-card">
+                  <div class="admin-fb-head">
+                    <div>
+                      <div class="admin-user-name">${escapeHtml(s.name)} <span class="comm-badge${stClass}">${escapeHtml(stText)}</span></div>
+                      <div class="admin-user-sub">${escapeHtml(locStr)} · ${escapeHtml(s.category)} · ${escapeHtml(s.authorName || s.authorEmail)} (${escapeHtml(formatDateTime(s.createdAtMs))})</div>
+                    </div>
+                  </div>
+                  ${s.tagline ? `<div style="font-size:12.5px;font-weight:700;color:var(--indigo);">${escapeHtml(s.tagline)}</div>` : ""}
+                  <div class="admin-fb-msg">${escapeHtml(s.description)}</div>
+                  ${thumbsHtml}
+                  <div class="admin-fb-foot">
+                    <div class="admin-status-group">
+                      ${s.status !== "approved" ? `<button type="button" class="admin-approve-btn" data-sub-set-id="${escapeHtml(s.docId)}" data-sub-set-pref="${escapeHtml(s.prefCode)}" data-sub-set-st="approved">${escapeHtml(t("admin.subApproveBtn"))}</button>` : ""}
+                      ${s.status !== "rejected" ? `<button type="button" class="admin-reject-btn" data-sub-set-id="${escapeHtml(s.docId)}" data-sub-set-pref="${escapeHtml(s.prefCode)}" data-sub-set-st="rejected">${escapeHtml(t("admin.subRejectBtn"))}</button>` : ""}
+                    </div>
+                    <button type="button" class="group-icon-btn danger" data-sub-del-id="${escapeHtml(s.docId)}" data-sub-del-pref="${escapeHtml(s.prefCode)}">✕</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+      }
+    } else if (state.adminTab === "feedback") {
       const filteredFb = feedbacks.filter((f) => state.adminStatusFilter === "all" || f.status === state.adminStatusFilter);
       if (!filteredFb.length) {
         listHtml = `<div class="guide-card"><div class="guide-icon">💬</div><p>${escapeHtml(t("admin.emptyFeedback"))}</p></div>`;
@@ -3315,6 +3463,7 @@
       <div class="admin-tabs-bar">
         <div class="admin-tabs">
           <button type="button" class="admin-tab-btn${state.adminTab === "feedback" ? " active" : ""}" data-admin-tab="feedback">${escapeHtml(t("admin.tabFeedback", { n: feedbacks.length }))}</button>
+          <button type="button" class="admin-tab-btn${state.adminTab === "submissions" ? " active" : ""}" data-admin-tab="submissions">${escapeHtml(t("admin.tabSubmissions", { n: pendingSubsCount || submissions.length }))}</button>
           <button type="button" class="admin-tab-btn${state.adminTab === "users" ? " active" : ""}" data-admin-tab="users">${escapeHtml(t("admin.tabUsers", { n: users.length }))}</button>
         </div>
         ${statusFiltersHtml}
@@ -3332,6 +3481,55 @@
       btn.addEventListener("click", () => {
         state.adminStatusFilter = btn.dataset.adminStFilter;
         renderAdminDashboard();
+      });
+    });
+    el.adminBody.querySelectorAll("[data-admin-sub-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.adminSubStatusFilter = btn.dataset.adminSubFilter;
+        renderAdminDashboard();
+      });
+    });
+    el.adminBody.querySelectorAll("[data-sub-lb-id]").forEach((img) => {
+      img.addEventListener("click", () => {
+        const sub = (state.adminData?.communityAttractions || []).find((x) => x.docId === img.dataset.subLbId);
+        if (sub && sub.images.length) openLightbox(sub.images, sub.name, Number(img.dataset.subLbIdx));
+      });
+    });
+    el.adminBody.querySelectorAll("[data-sub-set-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const docId = btn.dataset.subSetId;
+        const pCode = btn.dataset.subSetPref;
+        const nextSt = btn.dataset.subSetSt;
+        try {
+          await window.FirebaseClient.updateCommunityAttractionStatus(docId, nextSt);
+          const item = (state.adminData?.communityAttractions || []).find((x) => x.docId === docId);
+          if (item) item.status = nextSt;
+          // Refresh that prefecture's cache so approved spots show up live right away
+          state.loadedCommunityPrefs.delete(pCode);
+          state.communityByPref.delete(pCode);
+          invalidateAttractionCache();
+          loadMyCommunityAttractions();
+          renderAdminDashboard();
+        } catch (err) {
+          console.error(err);
+        }
+      });
+    });
+    el.adminBody.querySelectorAll("[data-sub-del-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const docId = btn.dataset.subDelId;
+        const pCode = btn.dataset.subDelPref;
+        if (!confirm(t("admin.subDeleteConfirm"))) return;
+        try {
+          await window.FirebaseClient.deleteCommunityAttraction(docId);
+          if (state.adminData) {
+            state.adminData.communityAttractions = state.adminData.communityAttractions.filter((x) => x.docId !== docId);
+          }
+          removeCommunityAttractionLocal(`comm-${docId}`, pCode);
+          renderAdminDashboard();
+        } catch (err) {
+          console.error(err);
+        }
       });
     });
     el.adminBody.querySelectorAll("[data-fb-set-id]").forEach((btn) => {
@@ -3408,8 +3606,8 @@
     if (pEl) pEl.textContent = t("rail.loading");
     try {
       const [linesPayload, stationsArr] = await Promise.all([
-        fetch("./data/rail_lines.json?v=1797609607").then((r) => r.json()),
-        fetch("./data/rail_stations.json?v=1797609607").then((r) => r.json()),
+        fetch("./data/rail_lines.json?v=1797610293").then((r) => r.json()),
+        fetch("./data/rail_stations.json?v=1797610293").then((r) => r.json()),
       ]);
       state.rawRailMeta = linesPayload.meta || null;
       state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -5859,9 +6057,20 @@
     el.btnDetailDelete.addEventListener("click", async () => {
       const aid = state.activeDetailId;
       if (!aid) return;
-      if (!confirm("確定要刪除這個自訂景點嗎？")) return;
-      state.customAttractions = state.customAttractions.filter((a) => a.id !== aid);
-      invalidateAttractionCache();
+      const target = allAttractions().find((a) => a.id === aid);
+      if (!confirm(t("detail.deleteConfirm"))) return;
+      if (target && target.isCommunity && target.docId && window.FirebaseClient) {
+        try {
+          await window.FirebaseClient.deleteCommunityAttraction(target.docId);
+          removeCommunityAttractionLocal(target.id, target.prefCode);
+        } catch (err) {
+          alert(err.message || "Delete failed");
+          return;
+        }
+      } else {
+        state.customAttractions = state.customAttractions.filter((a) => a.id !== aid);
+        invalidateAttractionCache();
+      }
       state.favorites.delete(aid);
       saveWebStore();
       updateFavCount();
@@ -5899,32 +6108,42 @@
       e.preventDefault();
       const name = el.cfName.value.trim();
       if (!name) return;
-      const newItem = {
-        id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        prefCode: state.cfTargetPref,
-        municipalityCode: state.cfTargetMuni,
-        municipalityName: state.cfTargetMuniName,
-        name,
-        nameJa: el.cfNameJa.value.trim() || name,
-        category: el.cfCategory.value || "自訂景點",
-        tagline: el.cfTagline.value.trim() || "使用者自訂收錄景點",
-        description: el.cfDescription.value.trim() || "尚未填寫詳細介紹。",
-        highlights: [],
-        access: el.cfAccess.value.trim() || "請依當地交通資訊為主",
-        bestSeason: "四季皆宜",
-        hours: el.cfHours.value.trim() || "依現場公告",
-        images: [...state.cfPhotos],
-        isCustom: true,
-      };
-      state.customAttractions.push(newItem);
-      invalidateAttractionCache();
-      saveWebStore();
-      closeCustomModal();
-      if (state.selectedPrefCode) {
-        rebuildActivePins(state.selectedPrefCode);
-        renderDistrictChips();
-        renderDrawerCards();
-        scheduleRender();
+      if (!window.FirebaseClient || !state.user) {
+        openAuthModal({ pendingCustomTarget: { prefCode: state.cfTargetPref, muniCode: state.cfTargetMuni, muniName: state.cfTargetMuniName } });
+        return;
+      }
+      const submitBtn = el.customForm.querySelector("button[type='submit']");
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const created = await window.FirebaseClient.submitCommunityAttraction({
+          prefCode: state.cfTargetPref,
+          municipalityCode: state.cfTargetMuni,
+          municipalityName: state.cfTargetMuniName,
+          name,
+          nameJa: el.cfNameJa.value.trim() || name,
+          category: el.cfCategory.value || "私房景點",
+          tagline: el.cfTagline.value.trim() || "社群旅客推薦景點",
+          description: el.cfDescription.value.trim() || "尚未填寫詳細介紹。",
+          access: el.cfAccess.value.trim() || "請依當地交通資訊為主",
+          bestSeason: "四季皆宜",
+          hours: el.cfHours.value.trim() || "依現場公告",
+          images: state.cfPhotos.slice(0, 3),
+        });
+        state.myCommunityAtts.push(created);
+        invalidateAttractionCache();
+        closeCustomModal();
+        alert(t("community.submittedAlert"));
+        if (state.selectedPrefCode) {
+          rebuildActivePins(state.selectedPrefCode);
+          renderDistrictChips();
+          renderDrawerCards();
+          scheduleRender();
+        }
+      } catch (err) {
+        console.error(err);
+        alert(err.message || "Submit failed");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     });
 
@@ -5998,8 +6217,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797609607").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797609607").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797610293").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797610293").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

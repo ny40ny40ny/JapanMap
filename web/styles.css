@@ -4013,6 +4013,79 @@ button, input, textarea, select {
   color: var(--ink-muted);
 }
 
+/* Community Attractions & Admin Moderation */
+.comm-submit-notice {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #eef5fc;
+  border: 1px solid rgba(0, 82, 165, 0.2);
+  color: #1f4f82;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.comm-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #e8f5e9;
+  color: #1e8449;
+  font-size: 10.5px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.comm-badge.pending {
+  background: #fff3cd;
+  color: #856404;
+}
+.comm-badge.rejected {
+  background: #fdecea;
+  color: #a93226;
+}
+.admin-sub-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.admin-sub-thumbs img {
+  width: 82px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid rgba(27, 45, 66, 0.14);
+  cursor: pointer;
+}
+.admin-approve-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid #27ae60;
+  background: #eafaf1;
+  color: #1e8449;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-approve-btn:hover {
+  background: #27ae60;
+  color: #fff;
+}
+.admin-reject-btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid #e67e22;
+  background: #fdf2e9;
+  color: #b95800;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-reject-btn:hover {
+  background: #e67e22;
+  color: #fff;
+}
+
 @media (max-width: 900px) {
   .admin-sheet {
     width: 100%;
