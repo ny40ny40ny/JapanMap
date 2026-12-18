@@ -47,14 +47,50 @@
             <path d="M20 20l-3.5-3.5"></path>
           </svg>
         </button>
-        <div class="font-switcher" title="切換介面與地圖字體風格">
-          <span class="font-switcher-icon">字</span>
-          <select id="font-select" aria-label="字體風格">
-            <option value="editorial">旅誌明朝</option>
-            <option value="wenkai">溫潤文楷</option>
-            <option value="rounded">日系圓體</option>
-          </select>
+
+        <!-- Desktop inline font family + size controls -->
+        <div class="font-controls-desktop">
+          <div class="font-switcher" title="切換介面與地圖字體風格">
+            <span class="font-switcher-icon">字</span>
+            <select id="font-select" aria-label="字體風格">
+              <option value="editorial">旅誌明朝</option>
+              <option value="wenkai">溫潤文楷</option>
+              <option value="rounded">日系圓體</option>
+            </select>
+          </div>
+          <div class="font-size-group" role="group" aria-label="字體大小" title="切換字體大小（小 / 中 / 大）">
+            <button type="button" class="size-btn" data-size="sm">小</button>
+            <button type="button" class="size-btn active" data-size="md">中</button>
+            <button type="button" class="size-btn" data-size="lg">大</button>
+          </div>
         </div>
+
+        <!-- Mobile compact typography trigger -->
+        <div class="mobile-typo-wrap" id="mobile-typo-wrap">
+          <button type="button" class="pill-btn mobile-typo-btn" id="btn-mobile-typo" title="字體風格與大小設定">
+            <span class="font-switcher-icon">字</span>
+            <span id="mobile-size-badge">中</span>
+          </button>
+          <div class="typo-popover hidden" id="typo-popover">
+            <div class="typo-section">
+              <div class="typo-label">字體大小</div>
+              <div class="typo-seg-row">
+                <button type="button" class="typo-opt size-btn" data-size="sm">小</button>
+                <button type="button" class="typo-opt size-btn active" data-size="md">中</button>
+                <button type="button" class="typo-opt size-btn" data-size="lg">大</button>
+              </div>
+            </div>
+            <div class="typo-section">
+              <div class="typo-label">字體風格</div>
+              <div class="typo-seg-row">
+                <button type="button" class="typo-opt font-opt active" data-font-opt="editorial">旅誌明朝</button>
+                <button type="button" class="typo-opt font-opt" data-font-opt="wenkai">溫潤文楷</button>
+                <button type="button" class="typo-opt font-opt" data-font-opt="rounded">日系圓體</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <button class="pill-btn" id="btn-favorites" title="檢視已收藏景點">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 21s-7-4.5-9.5-9C.8 8.7 2.8 5 6.5 5c2.1 0 3.7 1.1 4.5 2.5C11.8 6.1 13.4 5 15.5 5 19.2 5 21.2 8.7 19.5 12c-2.5 4.5-7.5 9-7.5 9z"></path>

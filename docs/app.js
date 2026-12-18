@@ -158,6 +158,9 @@
     btnFavorites: document.getElementById("btn-favorites"),
     favCount: document.getElementById("fav-count"),
     fontSelect: document.getElementById("font-select"),
+    btnMobileTypo: document.getElementById("btn-mobile-typo"),
+    mobileSizeBadge: document.getElementById("mobile-size-badge"),
+    typoPopover: document.getElementById("typo-popover"),
 
     drawer: document.getElementById("side-drawer"),
     drawerScrollWrap: document.getElementById("drawer-scroll-wrap"),
@@ -233,14 +236,25 @@
     rounded: '"Zen Maru Gothic", "LXGW WenKai TC", sans-serif',
   };
 
+  const FONT_SIZE_SCALES = { sm: 0.88, md: 1.0, lg: 1.2 };
+  const FONT_SIZE_LABELS = { sm: "小", md: "中", lg: "大" };
+
   function getActiveFontTheme() {
     return document.documentElement.dataset.font || "editorial";
+  }
+
+  function getActiveFontScale() {
+    const key = document.documentElement.dataset.fontSize || "md";
+    return FONT_SIZE_SCALES[key] || 1.0;
   }
 
   function applyFontTheme(themeKey) {
     const key = CANVAS_FONT_MAP[themeKey] ? themeKey : "editorial";
     document.documentElement.dataset.font = key;
     if (el.fontSelect) el.fontSelect.value = key;
+    document.querySelectorAll(".font-opt").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.fontOpt === key);
+    });
     try {
       localStorage.setItem("japanmap_font", key);
     } catch (_) {}
@@ -248,6 +262,21 @@
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => scheduleRender());
     }
+  }
+
+  function applyFontSize(sizeKey) {
+    const key = FONT_SIZE_SCALES[sizeKey] ? sizeKey : "md";
+    document.documentElement.dataset.fontSize = key;
+    document.querySelectorAll(".size-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.size === key);
+    });
+    if (el.mobileSizeBadge) {
+      el.mobileSizeBadge.textContent = FONT_SIZE_LABELS[key];
+    }
+    try {
+      localStorage.setItem("japanmap_font_size", key);
+    } catch (_) {}
+    scheduleRender();
   }
 
   /* -------------------- Web LocalStorage & Image Picker -------------------- */
@@ -831,8 +860,8 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     if (!isPrefMode) {
-      // Prefecture labels (only draw when readable)
-      const fontSize = Math.min(13.5, Math.max(10, 11 * Math.pow(k, 0.25)));
+      // Prefecture labels (scaled with Small/Medium/Large preference)
+      const fontSize = Math.min(13.5, Math.max(10, 11 * Math.pow(k, 0.25))) * getActiveFontScale();
       const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
       ctx.font = `700 ${fontSize}px ${mapFont}`;
       ctx.textAlign = "center";
@@ -958,14 +987,15 @@
       ctx.fillStyle = "#ffffff";
       ctx.fillText(String(p.count), sx, sy + 0.5);
 
-      // District name label below dot
+      // District name label below dot (scaled with Small/Medium/Large preference)
       const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
-      ctx.font = `700 11px ${mapFont}`;
+      const lblPx = Math.round(11 * getActiveFontScale() * 10) / 10;
+      ctx.font = `700 ${lblPx}px ${mapFont}`;
       ctx.lineWidth = 3.2;
       ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-      ctx.strokeText(p.shortLabel, sx, sy + 19.5);
+      ctx.strokeText(p.shortLabel, sx, sy + 19.5 + (getActiveFontScale() - 1) * 6);
       ctx.fillStyle = isAct ? "#24476e" : "#1b2d42";
-      ctx.fillText(p.shortLabel, sx, sy + 19.5);
+      ctx.fillText(p.shortLabel, sx, sy + 19.5 + (getActiveFontScale() - 1) * 6);
     }
   }
 
@@ -1969,6 +1999,20 @@
     if (el.fontSelect) {
       el.fontSelect.addEventListener("change", (e) => applyFontTheme(e.target.value));
     }
+    document.querySelectorAll(".size-btn").forEach((btn) => {
+      btn.addEventListener("click", () => applyFontSize(btn.dataset.size));
+    });
+    document.querySelectorAll(".font-opt").forEach((btn) => {
+      btn.addEventListener("click", () => applyFontTheme(btn.dataset.fontOpt));
+    });
+    if (el.btnMobileTypo && el.typoPopover) {
+      el.btnMobileTypo.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const willOpen = el.typoPopover.classList.contains("hidden");
+        el.typoPopover.classList.toggle("hidden", !willOpen);
+        el.btnMobileTypo.classList.toggle("active", willOpen);
+      });
+    }
     if (el.btnMobileSearch && el.searchWrap) {
       el.btnMobileSearch.addEventListener("click", () => {
         const opened = el.searchWrap.classList.toggle("mobile-open");
@@ -2106,6 +2150,10 @@
     });
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".search-wrap")) el.searchDropdown.classList.add("hidden");
+      if (el.typoPopover && !e.target.closest("#mobile-typo-wrap")) {
+        el.typoPopover.classList.add("hidden");
+        if (el.btnMobileTypo) el.btnMobileTypo.classList.remove("active");
+      }
     });
 
     // Detail Modal
@@ -2264,10 +2312,13 @@
       updateFavCount();
 
       let savedFont = "editorial";
+      let savedSize = "md";
       try {
         savedFont = localStorage.getItem("japanmap_font") || "editorial";
+        savedSize = localStorage.getItem("japanmap_font_size") || "md";
       } catch (_) {}
       applyFontTheme(savedFont);
+      applyFontSize(savedSize);
 
       setupCanvas();
       computeProjection(prefGeo);
