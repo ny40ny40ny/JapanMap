@@ -1,0 +1,17 @@
+# PyInstaller & local build outputs
+build/
+dist/
+*.spec
+__pycache__/
+*.pyc
+*.pyo
+
+# Local desktop user data & raw TopoJSON archives
+user_data/
+scripts/raw_topo/
+
+# Local secrets & OS clutter
+.env
+.env.*
+.DS_Store
+Thumbs.db

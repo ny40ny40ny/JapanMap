@@ -1,0 +1,501 @@
+[
+  {
+    "code": "01",
+    "nameZh": "北海道",
+    "nameJa": "北海道",
+    "romaji": "Hokkaido",
+    "region": "北海道",
+    "regionKey": "hokkaido",
+    "capital": "札幌",
+    "tagline": "遼闊雪原、花海與北國海港美食"
+  },
+  {
+    "code": "02",
+    "nameZh": "青森縣",
+    "nameJa": "青森県",
+    "romaji": "Aomori",
+    "region": "東北",
+    "regionKey": "tohoku",
+    "capital": "青森",
+    "tagline": "津輕海峽、睡魔祭與奧入瀨溪流"
+  },
+  {
+    "code": "03",
+    "nameZh": "岩手縣",
+    "nameJa": "岩手県",
+    "romaji": "Iwate",
+    "region": "東北",
+    "regionKey": "tohoku",
+    "capital": "盛岡",
+    "tagline": "平泉世界遺產與雄偉陸中海岸"
+  },
+  {
+    "code": "04",
+    "nameZh": "宮城縣",
+    "nameJa": "宮城県",
+    "romaji": "Miyagi",
+    "region": "東北",
+    "regionKey": "tohoku",
+    "capital": "仙台",
+    "tagline": "杜之都仙台與日本三景松島"
+  },
+  {
+    "code": "05",
+    "nameZh": "秋田縣",
+    "nameJa": "秋田県",
+    "romaji": "Akita",
+    "region": "東北",
+    "regionKey": "tohoku",
+    "capital": "秋田",
+    "tagline": "角館武家屋敷、田澤湖與秘湯文化"
+  },
+  {
+    "code": "06",
+    "nameZh": "山形縣",
+    "nameJa": "山形県",
+    "romaji": "Yamagata",
+    "region": "東北",
+    "regionKey": "tohoku",
+    "capital": "山形",
+    "tagline": "大正浪漫銀山溫泉與藏王樹冰"
+  },
+  {
+    "code": "07",
+    "nameZh": "福島縣",
+    "nameJa": "福島県",
+    "romaji": "Fukushima",
+    "region": "東北",
+    "regionKey": "tohoku",
+    "capital": "福島",
+    "tagline": "會津武士精神與五色沼自然秘境"
+  },
+  {
+    "code": "08",
+    "nameZh": "茨城縣",
+    "nameJa": "茨城県",
+    "romaji": "Ibaraki",
+    "region": "關東",
+    "regionKey": "kanto",
+    "capital": "水戶",
+    "tagline": "粉蝶花海與日本三大名園偕樂園"
+  },
+  {
+    "code": "09",
+    "nameZh": "栃木縣",
+    "nameJa": "栃木県",
+    "romaji": "Tochigi",
+    "region": "關東",
+    "regionKey": "kanto",
+    "capital": "宇都宮",
+    "tagline": "日光東照宮世界遺產與華嚴瀑布"
+  },
+  {
+    "code": "10",
+    "nameZh": "群馬縣",
+    "nameJa": "群馬県",
+    "romaji": "Gunma",
+    "region": "關東",
+    "regionKey": "kanto",
+    "capital": "前橋",
+    "tagline": "日本名湯草津溫泉與富岡製絲廠"
+  },
+  {
+    "code": "11",
+    "nameZh": "埼玉縣",
+    "nameJa": "埼玉県",
+    "romaji": "Saitama",
+    "region": "關東",
+    "regionKey": "kanto",
+    "capital": "埼玉",
+    "tagline": "小江戶川越藏造老街與秩父山谷"
+  },
+  {
+    "code": "12",
+    "nameZh": "千葉縣",
+    "nameJa": "千葉県",
+    "romaji": "Chiba",
+    "region": "關東",
+    "regionKey": "kanto",
+    "capital": "千葉",
+    "tagline": "夢幻主題樂園、成田山與房總海岸"
+  },
+  {
+    "code": "13",
+    "nameZh": "東京都",
+    "nameJa": "東京都",
+    "romaji": "Tokyo",
+    "region": "關東",
+    "regionKey": "kanto",
+    "capital": "新宿",
+    "tagline": "江戶傳統與未來都會交織的日本首都",
+    "excludeCodesInFit": [
+      "13361",
+      "13362",
+      "13363",
+      "13364",
+      "13381",
+      "13382",
+      "13401",
+      "13402",
+      "13421"
+    ]
+  },
+  {
+    "code": "14",
+    "nameZh": "神奈川縣",
+    "nameJa": "神奈川県",
+    "romaji": "Kanagawa",
+    "region": "關東",
+    "regionKey": "kanto",
+    "capital": "橫濱",
+    "tagline": "古都鎌倉、溫泉鄉箱根與海港橫濱"
+  },
+  {
+    "code": "15",
+    "nameZh": "新潟縣",
+    "nameJa": "新潟県",
+    "romaji": "Niigata",
+    "region": "中部",
+    "regionKey": "chubu",
+    "capital": "新潟",
+    "tagline": "雪國溫泉、越光米與佐渡島海岸"
+  },
+  {
+    "code": "16",
+    "nameZh": "富山縣",
+    "nameJa": "富山県",
+    "romaji": "Toyama",
+    "region": "中部",
+    "regionKey": "chubu",
+    "capital": "富山",
+    "tagline": "立山黑部雪之大谷與富山灣絕景"
+  },
+  {
+    "code": "17",
+    "nameZh": "石川縣",
+    "nameJa": "石川県",
+    "romaji": "Ishikawa",
+    "region": "中部",
+    "regionKey": "chubu",
+    "capital": "金澤",
+    "tagline": "兼六園、金澤金箔工藝與茶屋街"
+  },
+  {
+    "code": "18",
+    "nameZh": "福井縣",
+    "nameJa": "福井県",
+    "romaji": "Fukui",
+    "region": "中部",
+    "regionKey": "chubu",
+    "capital": "福井",
+    "tagline": "恐龍王國、東尋坊斷崖與禪宗古剎"
+  },
+  {
+    "code": "19",
+    "nameZh": "山梨縣",
+    "nameJa": "山梨県",
+    "romaji": "Yamanashi",
+    "region": "中部",
+    "regionKey": "chubu",
+    "capital": "甲府",
+    "tagline": "富士五湖倒影與忠靈塔絕美視角"
+  },
+  {
+    "code": "20",
+    "nameZh": "長野縣",
+    "nameJa": "長野県",
+    "romaji": "Nagano",
+    "region": "中部",
+    "regionKey": "chubu",
+    "capital": "長野",
+    "tagline": "日本阿爾卑斯、松本城與輕井澤度假"
+  },
+  {
+    "code": "21",
+    "nameZh": "岐阜縣",
+    "nameJa": "岐阜県",
+    "romaji": "Gifu",
+    "region": "中部",
+    "regionKey": "chubu",
+    "capital": "岐阜",
+    "tagline": "白川鄉合掌村與飛驒高山古街"
+  },
+  {
+    "code": "22",
+    "nameZh": "靜岡縣",
+    "nameJa": "静岡県",
+    "romaji": "Shizuoka",
+    "region": "中部",
+    "regionKey": "chubu",
+    "capital": "靜岡",
+    "tagline": "富士山茶園、熱海溫泉與伊豆海岸"
+  },
+  {
+    "code": "23",
+    "nameZh": "愛知縣",
+    "nameJa": "愛知県",
+    "romaji": "Aichi",
+    "region": "中部",
+    "regionKey": "chubu",
+    "capital": "名古屋",
+    "tagline": "金鯱名古屋城、犬山城與戰國歷史"
+  },
+  {
+    "code": "24",
+    "nameZh": "三重縣",
+    "nameJa": "三重県",
+    "romaji": "Mie",
+    "region": "近畿",
+    "regionKey": "kinki",
+    "capital": "津",
+    "tagline": "日本心靈故鄉伊勢神宮與伊勢志摩海灣"
+  },
+  {
+    "code": "25",
+    "nameZh": "滋賀縣",
+    "nameJa": "滋賀県",
+    "romaji": "Shiga",
+    "region": "近畿",
+    "regionKey": "kinki",
+    "capital": "大津",
+    "tagline": "日本第一大湖琵琶湖與國寶彥根城"
+  },
+  {
+    "code": "26",
+    "nameZh": "京都府",
+    "nameJa": "京都府",
+    "romaji": "Kyoto",
+    "region": "近畿",
+    "regionKey": "kinki",
+    "capital": "京都",
+    "tagline": "千年古都、朱紅鳥居與四季庭園美學"
+  },
+  {
+    "code": "27",
+    "nameZh": "大阪府",
+    "nameJa": "大阪府",
+    "romaji": "Osaka",
+    "region": "近畿",
+    "regionKey": "kinki",
+    "capital": "大阪",
+    "tagline": "天下廚房美食天堂、霓虹街景與環球影城"
+  },
+  {
+    "code": "28",
+    "nameZh": "兵庫縣",
+    "nameJa": "兵庫県",
+    "romaji": "Hyogo",
+    "region": "近畿",
+    "regionKey": "kinki",
+    "capital": "神戶",
+    "tagline": "白鷺姬路城、異國風情神戶港與城崎溫泉"
+  },
+  {
+    "code": "29",
+    "nameZh": "奈良縣",
+    "nameJa": "奈良県",
+    "romaji": "Nara",
+    "region": "近畿",
+    "regionKey": "kinki",
+    "capital": "奈良",
+    "tagline": "古都鹿群、東大寺大佛與吉野千本櫻"
+  },
+  {
+    "code": "30",
+    "nameZh": "和歌山縣",
+    "nameJa": "和歌山県",
+    "romaji": "Wakayama",
+    "region": "近畿",
+    "regionKey": "kinki",
+    "capital": "和歌山",
+    "tagline": "熊野古道聖地、那智瀑布與高野山靈場"
+  },
+  {
+    "code": "31",
+    "nameZh": "鳥取縣",
+    "nameJa": "鳥取県",
+    "romaji": "Tottori",
+    "region": "中國",
+    "regionKey": "chugoku",
+    "capital": "鳥取",
+    "tagline": "日本最大海岸沙丘與山陰自然奇景"
+  },
+  {
+    "code": "32",
+    "nameZh": "島根縣",
+    "nameJa": "島根県",
+    "romaji": "Shimane",
+    "region": "中國",
+    "regionKey": "chugoku",
+    "capital": "松江",
+    "tagline": "神話結緣出雲大社與國寶松江城"
+  },
+  {
+    "code": "33",
+    "nameZh": "岡山縣",
+    "nameJa": "岡山県",
+    "romaji": "Okayama",
+    "region": "中國",
+    "regionKey": "chugoku",
+    "capital": "岡山",
+    "tagline": "晴天之國、倉敷美觀地區與岡山後樂園"
+  },
+  {
+    "code": "34",
+    "nameZh": "廣島縣",
+    "nameJa": "広島県",
+    "romaji": "Hiroshima",
+    "region": "中國",
+    "regionKey": "chugoku",
+    "capital": "廣島",
+    "tagline": "海上嚴島神社鳥居與廣島和平紀念公園"
+  },
+  {
+    "code": "35",
+    "nameZh": "山口縣",
+    "nameJa": "山口県",
+    "romaji": "Yamaguchi",
+    "region": "中國",
+    "regionKey": "chugoku",
+    "capital": "山口",
+    "tagline": "錦帶橋木造名橋、角島大橋與下關海峽"
+  },
+  {
+    "code": "36",
+    "nameZh": "德島縣",
+    "nameJa": "徳島県",
+    "romaji": "Tokushima",
+    "region": "四國",
+    "regionKey": "shikoku",
+    "capital": "德島",
+    "tagline": "鳴門巨大海潮漩渦、祖谷秘境與阿波舞"
+  },
+  {
+    "code": "37",
+    "nameZh": "香川縣",
+    "nameJa": "香川県",
+    "romaji": "Kagawa",
+    "region": "四國",
+    "regionKey": "shikoku",
+    "capital": "高松",
+    "tagline": "讚岐烏龍麵、栗林公園與瀨戶內藝術海島"
+  },
+  {
+    "code": "38",
+    "nameZh": "愛媛縣",
+    "nameJa": "愛媛県",
+    "romaji": "Ehime",
+    "region": "四國",
+    "regionKey": "shikoku",
+    "capital": "松山",
+    "tagline": "三千年歷史道後溫泉與松山城"
+  },
+  {
+    "code": "39",
+    "nameZh": "高知縣",
+    "nameJa": "高知県",
+    "romaji": "Kochi",
+    "region": "四國",
+    "regionKey": "shikoku",
+    "capital": "高知",
+    "tagline": "日本最後清流四萬十川與坂本龍馬故鄉"
+  },
+  {
+    "code": "40",
+    "nameZh": "福岡縣",
+    "nameJa": "福岡県",
+    "romaji": "Fukuoka",
+    "region": "九州・沖繩",
+    "regionKey": "kyushu",
+    "capital": "福岡",
+    "tagline": "博多屋台拉麵、太宰府天滿宮與門司港"
+  },
+  {
+    "code": "41",
+    "nameZh": "佐賀縣",
+    "nameJa": "佐賀県",
+    "romaji": "Saga",
+    "region": "九州・沖繩",
+    "regionKey": "kyushu",
+    "capital": "佐賀",
+    "tagline": "武雄溫泉美肌之湯、有田燒與唐津城"
+  },
+  {
+    "code": "42",
+    "nameZh": "長崎縣",
+    "nameJa": "長崎県",
+    "romaji": "Nagasaki",
+    "region": "九州・沖繩",
+    "regionKey": "kyushu",
+    "capital": "長崎",
+    "tagline": "世界新三大夜景稻佐山、哥拉巴園與豪斯登堡"
+  },
+  {
+    "code": "43",
+    "nameZh": "熊本縣",
+    "nameJa": "熊本県",
+    "romaji": "Kumamoto",
+    "region": "九州・沖繩",
+    "regionKey": "kyushu",
+    "capital": "熊本",
+    "tagline": "黑色名城熊本城與阿蘇壯闊破火山口"
+  },
+  {
+    "code": "44",
+    "nameZh": "大分縣",
+    "nameJa": "大分県",
+    "romaji": "Oita",
+    "region": "九州・沖繩",
+    "regionKey": "kyushu",
+    "capital": "大分",
+    "tagline": "湧泉量日本第一的別府地獄與夢幻由布院"
+  },
+  {
+    "code": "45",
+    "nameZh": "宮崎縣",
+    "nameJa": "宮崎県",
+    "romaji": "Miyazaki",
+    "region": "九州・沖繩",
+    "regionKey": "kyushu",
+    "capital": "宮崎",
+    "tagline": "神話峽谷高千穗與南國青島鬼之洗衣板"
+  },
+  {
+    "code": "46",
+    "nameZh": "鹿兒島縣",
+    "nameJa": "鹿児島県",
+    "romaji": "Kagoshima",
+    "region": "九州・沖繩",
+    "regionKey": "kyushu",
+    "capital": "鹿兒島",
+    "tagline": "櫻島活火山絕景與屋久島千年繩文杉",
+    "excludeCodesInFit": [
+      "46222",
+      "46523",
+      "46524",
+      "46525",
+      "46527",
+      "46529",
+      "46530",
+      "46531",
+      "46532",
+      "46533",
+      "46534",
+      "46535"
+    ]
+  },
+  {
+    "code": "47",
+    "nameZh": "沖繩縣",
+    "nameJa": "沖縄県",
+    "romaji": "Okinawa",
+    "region": "九州・沖繩",
+    "regionKey": "kyushu",
+    "capital": "那霸",
+    "tagline": "琉球王國文化、翡翠珊瑚海與南國離島度假",
+    "excludeCodesInFit": [
+      "47357",
+      "47358"
+    ]
+  }
+]

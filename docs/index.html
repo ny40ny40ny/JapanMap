@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日本旅圖 — 互動式日本旅遊地圖</title>
+    <link rel="icon" type="image/png" href="./assets/icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Serif+TC:wght@600;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Floating Navigation Bar -->
+    <header class="top-bar">
+      <div class="brand" id="btn-home" title="返回全日本視角">
+        <div class="brand-seal">日</div>
+        <div class="brand-text">
+          <h1>日本旅圖</h1>
+          <span>JAPAN INTERACTIVE ATLAS</span>
+        </div>
+      </div>
+
+      <!-- Breadcrumb Navigation -->
+      <nav class="breadcrumb" id="breadcrumb" aria-label="導覽路徑">
+        <button class="crumb-btn active" id="crumb-japan">全日本 47 都道府縣</button>
+      </nav>
+
+      <!-- Global Search -->
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="M20 20l-3.5-3.5"></path>
+        </svg>
+        <input
+          type="text"
+          id="search-input"
+          placeholder="搜尋縣市、子行政區或景點（如：京都、清水寺、富士山）..."
+          autocomplete="off"
+        />
+        <button class="search-clear hidden" id="search-clear" title="清除搜尋">✕</button>
+        <div class="search-dropdown hidden" id="search-dropdown"></div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="top-actions">
+        <div class="font-switcher" title="切換介面與地圖字體風格">
+          <span class="font-switcher-icon">字</span>
+          <select id="font-select" aria-label="字體風格">
+            <option value="editorial">旅誌明朝</option>
+            <option value="wenkai">溫潤文楷</option>
+            <option value="rounded">日系圓體</option>
+          </select>
+        </div>
+        <button class="pill-btn" id="btn-favorites" title="檢視已收藏景點">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 21s-7-4.5-9.5-9C.8 8.7 2.8 5 6.5 5c2.1 0 3.7 1.1 4.5 2.5C11.8 6.1 13.4 5 15.5 5 19.2 5 21.2 8.7 19.5 12c-2.5 4.5-7.5 9-7.5 9z"></path>
+          </svg>
+          <span>收藏</span>
+          <span class="badge-count" id="fav-count">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Region Quick Filter Bar (Visible in Nationwide View) -->
+    <div class="region-bar" id="region-bar">
+      <button class="region-chip active" data-region="all">全部地區</button>
+      <button class="region-chip" data-region="hokkaido"><i class="dot dot-hokkaido"></i>北海道</button>
+      <button class="region-chip" data-region="tohoku"><i class="dot dot-tohoku"></i>東北</button>
+      <button class="region-chip" data-region="kanto"><i class="dot dot-kanto"></i>關東</button>
+      <button class="region-chip" data-region="chubu"><i class="dot dot-chubu"></i>中部</button>
+      <button class="region-chip" data-region="kinki"><i class="dot dot-kinki"></i>近畿</button>
+      <button class="region-chip" data-region="chugoku"><i class="dot dot-chugoku"></i>中國</button>
+      <button class="region-chip" data-region="shikoku"><i class="dot dot-shikoku"></i>四國</button>
+      <button class="region-chip" data-region="kyushu"><i class="dot dot-kyushu"></i>九州・沖繩</button>
+    </div>
+
+    <!-- Main Interactive Map Canvas (60fps Hardware-Accelerated HTML5 Canvas) -->
+    <main class="map-stage" id="map-stage">
+      <canvas id="japan-canvas" class="japan-canvas" aria-label="互動式日本地圖"></canvas>
+
+      <!-- Loading Overlay -->
+      <div class="loading-overlay" id="loading-overlay">
+        <div class="loading-card">
+          <div class="spinner"></div>
+          <p>正在繪製日本 47 都道府縣與 1,900+ 行政區地圖…</p>
+        </div>
+      </div>
+
+      <!-- Floating Map Tooltip -->
+      <div class="map-tooltip hidden" id="map-tooltip"></div>
+
+      <!-- Bottom-left Map Controls -->
+      <div class="map-controls">
+        <button class="ctrl-btn hidden" id="btn-back-japan" title="返回全日本視角 (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M19 12H5M12 19l-7-7 7-7"></path>
+          </svg>
+          <span>返回全日本</span>
+        </button>
+        <button class="ctrl-btn hidden" id="btn-toggle-islands" title="切換本島聚焦 / 含離島全景">
+          <span>含離島全景</span>
+        </button>
+        <div class="zoom-group">
+          <button class="icon-ctrl" id="btn-zoom-in" title="放大">＋</button>
+          <button class="icon-ctrl" id="btn-zoom-out" title="縮小">－</button>
+          <button class="icon-ctrl" id="btn-zoom-reset" title="重設視角">⌖</button>
+        </div>
+      </div>
+
+      <!-- Nationwide Helper Hint -->
+      <div class="map-hint" id="map-hint">
+        <span class="hint-dot"></span>
+        <span id="map-hint-text">點選任一都道府縣放大檢視子行政區，滾輪可自由縮放拖曳</span>
+      </div>
+    </main>
+
+    <!-- Right Sliding Explorer Drawer -->
+    <aside class="side-drawer closed" id="side-drawer">
+      <div class="drawer-header" id="drawer-header">
+        <div class="drawer-title-group">
+          <div class="drawer-kicker" id="drawer-kicker">地區探索</div>
+          <h2 id="drawer-title">請選擇都道府縣</h2>
+          <p id="drawer-subtitle"></p>
+        </div>
+        <button class="drawer-close" id="btn-drawer-close" title="關閉側欄">✕</button>
+      </div>
+
+      <!-- Sub-district Quick Selector Strip -->
+      <div class="district-strip hidden" id="district-strip">
+        <div class="strip-label">
+          <span>精選子行政區</span>
+          <button class="link-btn" id="btn-show-all-pref">檢視全縣景點</button>
+        </div>
+        <div class="district-chips" id="district-chips"></div>
+      </div>
+
+      <!-- Cards Container -->
+      <div class="drawer-body" id="drawer-body"></div>
+    </aside>
+
+    <!-- Attraction Detail Full-View Modal -->
+    <div class="detail-backdrop hidden" id="detail-backdrop">
+      <article class="detail-sheet" id="detail-sheet" role="dialog" aria-modal="true">
+        <div class="detail-topbar">
+          <button class="back-pill" id="btn-detail-close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M19 12H5M12 19l-7-7 7-7"></path>
+            </svg>
+            <span>返回景點字卡</span>
+          </button>
+          <div class="detail-top-actions">
+            <button class="pill-btn" id="btn-detail-add-photo">＋ 新增我的相片</button>
+            <button class="pill-btn fav-toggle" id="btn-detail-fav">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 21s-7-4.5-9.5-9C.8 8.7 2.8 5 6.5 5c2.1 0 3.7 1.1 4.5 2.5C11.8 6.1 13.4 5 15.5 5 19.2 5 21.2 8.7 19.5 12c-2.5 4.5-7.5 9-7.5 9z"></path>
+              </svg>
+              <span>收藏景點</span>
+            </button>
+            <button class="pill-btn danger hidden" id="btn-detail-delete">刪除自訂景點</button>
+          </div>
+        </div>
+
+        <div class="detail-scroll" id="detail-scroll">
+          <!-- Hero Image -->
+          <div class="detail-hero" id="detail-hero">
+            <img id="detail-hero-img" src="" alt="" />
+            <div class="detail-hero-overlay">
+              <div class="detail-meta-row">
+                <span class="detail-location-pill" id="detail-location"></span>
+                <span class="detail-cat-pill" id="detail-category"></span>
+              </div>
+              <h2 id="detail-name"></h2>
+              <p class="detail-ja" id="detail-name-ja"></p>
+            </div>
+            <button class="hero-zoom-hint" id="btn-hero-lightbox">🔍 點擊放大檢視相片</button>
+          </div>
+
+          <div class="detail-content">
+            <!-- Description -->
+            <section class="detail-section">
+              <h3 class="section-heading">景點介紹</h3>
+              <div class="detail-description" id="detail-description"></div>
+            </section>
+
+            <!-- Highlights -->
+            <section class="detail-section" id="detail-highlights-section">
+              <h3 class="section-heading">必看亮點</h3>
+              <ul class="highlights-list" id="detail-highlights"></ul>
+            </section>
+
+            <!-- Practical Travel Info -->
+            <section class="detail-section">
+              <h3 class="section-heading">旅遊實用資訊</h3>
+              <div class="info-grid">
+                <div class="info-card">
+                  <div class="info-label">🚃 交通方式</div>
+                  <div class="info-value" id="detail-access"></div>
+                </div>
+                <div class="info-card">
+                  <div class="info-label">🌸 推薦季節</div>
+                  <div class="info-value" id="detail-season"></div>
+                </div>
+                <div class="info-card">
+                  <div class="info-label">🕒 開放時間</div>
+                  <div class="info-value" id="detail-hours"></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Additional Images Gallery -->
+            <section class="detail-section">
+              <div class="gallery-header">
+                <h3 class="section-heading">其他圖片與實景相簿</h3>
+                <span class="gallery-count" id="detail-gallery-count"></span>
+              </div>
+              <div class="gallery-grid" id="detail-gallery"></div>
+            </section>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <!-- Fullscreen Photo Lightbox -->
+    <div class="lightbox hidden" id="lightbox" role="dialog" aria-modal="true">
+      <button class="lb-close" id="lb-close" title="關閉 (Esc)">✕</button>
+      <button class="lb-nav lb-prev" id="lb-prev" title="上一張 (←)">‹</button>
+      <div class="lb-stage">
+        <img id="lb-img" src="" alt="" />
+        <div class="lb-caption">
+          <span id="lb-title"></span>
+          <span id="lb-counter"></span>
+        </div>
+      </div>
+      <button class="lb-nav lb-next" id="lb-next" title="下一張 (→)">›</button>
+      <div class="lb-thumbs" id="lb-thumbs"></div>
+    </div>
+
+    <!-- Custom Attraction Modal -->
+    <div class="modal-backdrop hidden" id="custom-modal-backdrop">
+      <div class="custom-modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <div>
+            <div class="drawer-kicker" id="custom-modal-location">新增景點</div>
+            <h3>新增景點至子行政區</h3>
+          </div>
+          <button class="drawer-close" id="btn-custom-close">✕</button>
+        </div>
+        <form id="custom-form" class="custom-form">
+          <div class="form-row two-col">
+            <label>
+              <span>景點名稱 *</span>
+              <input type="text" id="cf-name" required placeholder="例如：淺草文化觀光中心" />
+            </label>
+            <label>
+              <span>日文名稱（選填）</span>
+              <input type="text" id="cf-name-ja" placeholder="例如：浅草文化観光センター" />
+            </label>
+          </div>
+          <div class="form-row two-col">
+            <label>
+              <span>分類標籤</span>
+              <select id="cf-category">
+                <option value="歷史文化">歷史文化</option>
+                <option value="自然風景">自然風景</option>
+                <option value="城市地標">城市地標</option>
+                <option value="溫泉療癒">溫泉療癒</option>
+                <option value="美食街區">美食街區</option>
+                <option value="海島秘境">海島秘境</option>
+                <option value="主題樂園">主題樂園</option>
+                <option value="私房景點">私房景點</option>
+              </select>
+            </label>
+            <label>
+              <span>一句話亮點</span>
+              <input type="text" id="cf-tagline" placeholder="簡短描述這個景點的特色" />
+            </label>
+          </div>
+          <label class="form-row">
+            <span>詳細介紹</span>
+            <textarea id="cf-description" rows="4" placeholder="寫下這個景點的故事、遊玩建議或個人心得..."></textarea>
+          </label>
+          <div class="form-row two-col">
+            <label>
+              <span>交通方式</span>
+              <input type="text" id="cf-access" placeholder="例如：地鐵站步行 5 分鐘" />
+            </label>
+            <label>
+              <span>推薦季節 / 開放時間</span>
+              <input type="text" id="cf-hours" placeholder="例如：09:00–17:00" />
+            </label>
+          </div>
+          <div class="form-row">
+            <div class="photo-picker-header">
+              <span>景點圖片（可多選本機照片）</span>
+              <button type="button" class="pill-btn" id="btn-cf-pick-photos">📁 選擇本機圖片</button>
+            </div>
+            <div class="cf-photo-preview" id="cf-photo-preview">
+              <span class="muted-hint">尚未選擇圖片（可選填，亦可稍後再新增）</span>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="pill-btn" id="btn-custom-cancel">取消</button>
+            <button type="submit" class="primary-btn">儲存景點</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="web-photo-input" accept="image/*" multiple class="hidden" />
+  <script src="./app.js"></script>
+</body>
+</html>
