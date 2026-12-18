@@ -106,6 +106,12 @@
     railLineGrid: null,
     railListLimit: 40,
     activeRailCat: "all",
+    railRegionFilter: "all",
+    railSubTypeFilter: "all", // 'all' | 'streetcar' | 'monorail' | 'cable' | 'agt'
+    railOpFilter: "all",
+    railOnlyWithAtts: false,
+    railOnlyInView: false,
+    railSortBy: "default", // 'default' | 'stns-desc' | 'stns-asc' | 'km-desc' | 'km-asc' | 'atts-desc' | 'name-asc'
     selectedRailLineId: null,
     selectedRailStationIdx: null,
     railDrawerTab: "stations", // 'stations' | 'nearby'
@@ -194,6 +200,9 @@
     state.interactTimer = setTimeout(() => {
       state.interacting = false;
       state.interactTimer = 0;
+      if (state.appMode === "railway" && state.railOnlyInView && !state.railRouteMode && state.selectedRailLineId == null && state.selectedRailStationIdx == null && !el.drawer.classList.contains("closed")) {
+        renderRailwayDrawer();
+      }
       scheduleRender();
     }, 95);
   }
@@ -2949,8 +2958,8 @@
     if (pEl) pEl.textContent = t("rail.loading");
     try {
       const [linesPayload, stationsArr] = await Promise.all([
-        fetch("./data/rail_lines.json?v=1797605735").then((r) => r.json()),
-        fetch("./data/rail_stations.json?v=1797605735").then((r) => r.json()),
+        fetch("./data/rail_lines.json?v=1797606177").then((r) => r.json()),
+        fetch("./data/rail_stations.json?v=1797606177").then((r) => r.json()),
       ]);
       state.rawRailMeta = linesPayload.meta || null;
       state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -3003,6 +3012,8 @@
         cat: raw.cat,
         rc: raw.rc,
         col: raw.col,
+        km: typeof raw.km === "number" ? raw.km : 0,
+        regs: Array.isArray(raw.regs) ? raw.regs : [],
         path2d: path,
         bbox: [minX, minY, maxX, maxY],
         projSegs,
@@ -3447,6 +3458,40 @@
     scheduleRender();
   }
 
+  function hasExtraRailFilters() {
+    return (
+      state.railRegionFilter !== "all" ||
+      state.railSubTypeFilter !== "all" ||
+      state.railOpFilter !== "all" ||
+      state.railOnlyWithAtts ||
+      Boolean((state.railFilterText || "").trim())
+    );
+  }
+
+  function matchesSubType(l, subType) {
+    if (subType === "all") return true;
+    if (subType === "streetcar") return l.rc === "21";
+    if (subType === "monorail") return l.rc === "14" || l.rc === "15" || l.rc === "22" || l.rc === "23";
+    if (subType === "cable") return l.rc === "13";
+    if (subType === "agt") return l.rc === "16" || l.rc === "24" || l.rc === "25" || l.rc === "17";
+    return true;
+  }
+
+  function lineMatchesRailFilters(l, viewBbox = null) {
+    if (state.activeRailCat !== "all" && l.cat !== state.activeRailCat) return false;
+    if (!matchesSubType(l, state.railSubTypeFilter)) return false;
+    if (state.railRegionFilter !== "all" && !l.regs.includes(state.railRegionFilter)) return false;
+    if (state.railOpFilter !== "all" && l.op !== state.railOpFilter) return false;
+    if (state.railOnlyWithAtts && !(l.nearAtts && l.nearAtts.length)) return false;
+    const q = (state.railFilterText || "").trim().toLowerCase();
+    if (q && !l.name.toLowerCase().includes(q) && !l.op.toLowerCase().includes(q)) return false;
+    if (viewBbox) {
+      const b = l.bbox;
+      if (b[2] < viewBbox[0] || b[0] > viewBbox[2] || b[3] < viewBbox[1] || b[1] > viewBbox[3]) return false;
+    }
+    return true;
+  }
+
   function renderRailwayFrame() {
     const { k, tx, ty } = state.cam;
     const hover = state.hoverTarget;
@@ -3494,9 +3539,10 @@
     const activeRoute = state.routeVariants[state.routeActiveVariant] || null;
     const hasLineSel = state.selectedRailLineId != null || !!activeRoute;
     const activeCat = state.activeRailCat;
+    const extraFilters = hasExtraRailFilters();
     const logK = Math.log2(Math.max(1, k));
 
-    if (k < 2.2) {
+    if (k < 2.2 && !extraFilters) {
       for (let i = 0; i < state.railBatches.length; i++) {
         const b = state.railBatches[i];
         const isCatMatch = activeCat === "all" || b.cat === activeCat;
@@ -3534,17 +3580,17 @@
         }
       }
     } else {
-      // Frustum-culled zoomed-in mode: only stroke lines whose bbox intersects viewport!
+      // Frustum-culled & filter-aware rendering (also used when Region/Operator/SubType filters are active!)
       for (let i = state.railCompiledLines.length - 1; i >= 0; i--) {
         const l = state.railCompiledLines[i];
         const b = l.bbox;
         if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
-        const isCatMatch = activeCat === "all" || l.cat === activeCat;
-        if (!isCatMatch && fast) continue;
+        const isMatch = lineMatchesRailFilters(l);
+        if (!isMatch && fast) continue;
 
         const isShink = l.cat === "shinkansen";
-        let alpha = 0.88;
-        if (!isCatMatch) alpha = 0.08;
+        let alpha = 0.9;
+        if (!isMatch) alpha = 0.07;
         else if (hasLineSel) alpha = isShink ? 0.24 : 0.14;
 
         const basePx = isShink
@@ -3555,7 +3601,7 @@
 
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = l.col;
-        ctx.lineWidth = basePx / k;
+        ctx.lineWidth = (isMatch && extraFilters ? basePx * 1.18 : basePx) / k;
         ctx.stroke(l.path2d);
       }
     }
@@ -4036,6 +4082,9 @@
 
   function setRailCategoryFilter(cat) {
     state.activeRailCat = cat;
+    if (cat !== "tram" && cat !== "all") {
+      state.railSubTypeFilter = "all";
+    }
     state.railListLimit = 40;
     document.querySelectorAll(".rail-chip").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.railCat === cat);
@@ -4051,6 +4100,23 @@
       renderRailwayDrawer();
     }
     updateBreadcrumb();
+    scheduleRender();
+  }
+
+  function resetAllRailFilters() {
+    state.activeRailCat = "all";
+    state.railRegionFilter = "all";
+    state.railSubTypeFilter = "all";
+    state.railOpFilter = "all";
+    state.railOnlyWithAtts = false;
+    state.railOnlyInView = false;
+    state.railSortBy = "default";
+    state.railFilterText = "";
+    state.railListLimit = 40;
+    document.querySelectorAll(".rail-chip").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.railCat === "all");
+    });
+    renderRailwayDrawer();
     scheduleRender();
   }
 
@@ -4410,13 +4476,42 @@
       return;
     }
 
-    // View A: Railway Overview Directory
-    const q = (state.railFilterText || "").trim().toLowerCase();
-    const filtered = state.railCompiledLines.filter((l) => {
-      if (state.activeRailCat !== "all" && l.cat !== state.activeRailCat) return false;
-      if (!q) return true;
-      return l.name.toLowerCase().includes(q) || l.op.toLowerCase().includes(q);
-    });
+    // View A: Railway Overview Directory (with Multi-Filter & Sort Toolbar)
+    const { k, tx, ty } = state.cam;
+    const viewBbox = state.railOnlyInView
+      ? [-tx / k, -ty / k, (stageWidth - tx) / k, (stageHeight - ty) / k]
+      : null;
+
+    // Build operator dropdown choices from currently region/type-matched lines
+    const opCounts = new Map();
+    for (let i = 0; i < state.railCompiledLines.length; i++) {
+      const l = state.railCompiledLines[i];
+      if (state.activeRailCat !== "all" && l.cat !== state.activeRailCat) continue;
+      if (!matchesSubType(l, state.railSubTypeFilter)) continue;
+      if (state.railRegionFilter !== "all" && !l.regs.includes(state.railRegionFilter)) continue;
+      opCounts.set(l.op, (opCounts.get(l.op) || 0) + 1);
+    }
+    if (state.railOpFilter !== "all" && !opCounts.has(state.railOpFilter)) {
+      state.railOpFilter = "all";
+    }
+    const sortedOps = Array.from(opCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+    const filtered = state.railCompiledLines.filter((l) => lineMatchesRailFilters(l, viewBbox));
+
+    // Apply Sorting
+    if (state.railSortBy === "stns-desc") {
+      filtered.sort((a, b) => b.stns.length - a.stns.length || b.km - a.km);
+    } else if (state.railSortBy === "stns-asc") {
+      filtered.sort((a, b) => a.stns.length - b.stns.length || a.km - b.km);
+    } else if (state.railSortBy === "km-desc") {
+      filtered.sort((a, b) => b.km - a.km || b.stns.length - a.stns.length);
+    } else if (state.railSortBy === "km-asc") {
+      filtered.sort((a, b) => a.km - b.km || a.stns.length - b.stns.length);
+    } else if (state.railSortBy === "atts-desc") {
+      filtered.sort((a, b) => (b.nearAtts.length - a.nearAtts.length) || (b.stns.length - a.stns.length));
+    } else if (state.railSortBy === "name-asc") {
+      filtered.sort((a, b) => a.name.localeCompare(b.name, "ja"));
+    }
 
     el.drawerKicker.textContent = t("rail.overviewKicker");
     el.drawerTitle.textContent = t("rail.overviewTitle");
@@ -4425,20 +4520,130 @@
       stations: state.railCompiledStations.length,
     });
 
+    const curTypeVal = state.railSubTypeFilter !== "all" ? `sub:${state.railSubTypeFilter}` : state.activeRailCat;
+    const anyFilterActive =
+      state.activeRailCat !== "all" ||
+      state.railRegionFilter !== "all" ||
+      state.railSubTypeFilter !== "all" ||
+      state.railOpFilter !== "all" ||
+      state.railOnlyWithAtts ||
+      state.railOnlyInView ||
+      state.railSortBy !== "default" ||
+      Boolean((state.railFilterText || "").trim());
+
+    const regionKeys = ["hokkaido", "tohoku", "kanto", "chubu", "kinki", "chugoku", "shikoku", "kyushu"];
     const displayList = filtered.slice(0, state.railListLimit);
     const remaining = Math.max(0, filtered.length - displayList.length);
+
     el.drawerBody.innerHTML = `
       <button type="button" class="primary-btn" id="btn-overview-open-route" style="width:100%">🧭 ${escapeHtml(t("rail.routeTitle"))}</button>
       <input type="text" class="rail-inline-filter" id="rail-inline-filter" value="${escapeHtml(state.railFilterText)}" placeholder="${escapeHtml(t("rail.filterLinesPlaceholder"))}" autocomplete="off" />
+
+      <div class="rail-filter-grid">
+        <select class="rail-select" id="rail-region-select" aria-label="Region">
+          <option value="all"${state.railRegionFilter === "all" ? " selected" : ""}>${escapeHtml(t("rail.filterRegionAll"))}</option>
+          ${regionKeys.map((rk) => `<option value="${rk}"${state.railRegionFilter === rk ? " selected" : ""}>${escapeHtml(t(`regions.${rk}`))}</option>`).join("")}
+        </select>
+
+        <select class="rail-select" id="rail-type-select" aria-label="Rail Type">
+          <option value="all"${curTypeVal === "all" ? " selected" : ""}>${escapeHtml(t("rail.filterTypeAll"))}</option>
+          <option value="shinkansen"${curTypeVal === "shinkansen" ? " selected" : ""}>${escapeHtml(t("rail.catShinkansen"))}</option>
+          <option value="jr"${curTypeVal === "jr" ? " selected" : ""}>${escapeHtml(t("rail.catJr"))}</option>
+          <option value="subway"${curTypeVal === "subway" ? " selected" : ""}>${escapeHtml(t("rail.catSubway"))}</option>
+          <option value="private"${curTypeVal === "private" ? " selected" : ""}>${escapeHtml(t("rail.catPrivate"))}</option>
+          <option value="third"${curTypeVal === "third" ? " selected" : ""}>${escapeHtml(t("rail.catThird"))}</option>
+          <option value="sub:streetcar"${curTypeVal === "sub:streetcar" ? " selected" : ""}>${escapeHtml(t("rail.filterTypeStreetcar"))}</option>
+          <option value="sub:monorail"${curTypeVal === "sub:monorail" ? " selected" : ""}>${escapeHtml(t("rail.filterTypeMonorail"))}</option>
+          <option value="sub:cable"${curTypeVal === "sub:cable" ? " selected" : ""}>${escapeHtml(t("rail.filterTypeCable"))}</option>
+          <option value="sub:agt"${curTypeVal === "sub:agt" ? " selected" : ""}>${escapeHtml(t("rail.filterTypeAgt"))}</option>
+        </select>
+
+        <select class="rail-select" id="rail-op-select" aria-label="Operator">
+          <option value="all"${state.railOpFilter === "all" ? " selected" : ""}>${escapeHtml(t("rail.filterOpAll"))} (${sortedOps.length})</option>
+          ${sortedOps.map(([opName, cnt]) => `<option value="${escapeHtml(opName)}"${state.railOpFilter === opName ? " selected" : ""}>${escapeHtml(opName)} (${cnt})</option>`).join("")}
+        </select>
+
+        <select class="rail-select" id="rail-sort-select" aria-label="Sort">
+          <option value="default"${state.railSortBy === "default" ? " selected" : ""}>${escapeHtml(t("rail.sortDefault"))}</option>
+          <option value="stns-desc"${state.railSortBy === "stns-desc" ? " selected" : ""}>${escapeHtml(t("rail.sortStnsDesc"))}</option>
+          <option value="stns-asc"${state.railSortBy === "stns-asc" ? " selected" : ""}>${escapeHtml(t("rail.sortStnsAsc"))}</option>
+          <option value="km-desc"${state.railSortBy === "km-desc" ? " selected" : ""}>${escapeHtml(t("rail.sortKmDesc"))}</option>
+          <option value="km-asc"${state.railSortBy === "km-asc" ? " selected" : ""}>${escapeHtml(t("rail.sortKmAsc"))}</option>
+          <option value="atts-desc"${state.railSortBy === "atts-desc" ? " selected" : ""}>${escapeHtml(t("rail.sortAttsDesc"))}</option>
+          <option value="name-asc"${state.railSortBy === "name-asc" ? " selected" : ""}>${escapeHtml(t("rail.sortNameAsc"))}</option>
+        </select>
+      </div>
+
+      <div class="rail-quick-toggles">
+        <button type="button" class="rail-toggle-chip${state.railOnlyWithAtts ? " active" : ""}" id="btn-rail-toggle-atts">${escapeHtml(t("rail.toggleHasAtts"))}</button>
+        <button type="button" class="rail-toggle-chip${state.railOnlyInView ? " active" : ""}" id="btn-rail-toggle-view">${escapeHtml(t("rail.toggleInView"))}</button>
+        ${anyFilterActive ? `<button type="button" class="rail-reset-btn" id="btn-rail-reset-filters">↺ ${escapeHtml(t("rail.resetFilters"))}</button>` : ""}
+      </div>
+
       <div class="drawer-section-bar">
         <h3>🚅 ${escapeHtml(t("rail.linesCount", { n: filtered.length }))}</h3>
       </div>
-      ${displayList.map((l) => buildRailLineCardHtml(l)).join("")}
+      ${displayList.length
+        ? displayList.map((l) => buildRailLineCardHtml(l)).join("")
+        : `<div class="guide-card"><div class="guide-icon">🔎</div><p>${escapeHtml(t("rail.emptyFilterResult"))}</p></div>`}
       ${remaining > 0 ? `<button type="button" class="pill-btn" id="btn-rail-load-more" style="width:100%;justify-content:center;">＋ ${escapeHtml(t("rail.linesCount", { n: remaining }))}</button>` : ""}
     `;
 
     const routeBtn = document.getElementById("btn-overview-open-route");
     if (routeBtn) routeBtn.addEventListener("click", () => openRailRoutePlanner());
+
+    document.getElementById("rail-region-select").addEventListener("change", (e) => {
+      state.railRegionFilter = e.target.value;
+      state.railListLimit = 40;
+      renderRailwayDrawer();
+      scheduleRender();
+    });
+
+    document.getElementById("rail-type-select").addEventListener("change", (e) => {
+      const val = e.target.value;
+      if (val.startsWith("sub:")) {
+        state.activeRailCat = "tram";
+        state.railSubTypeFilter = val.slice(4);
+      } else {
+        state.activeRailCat = val;
+        state.railSubTypeFilter = "all";
+      }
+      state.railListLimit = 40;
+      document.querySelectorAll(".rail-chip").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.railCat === state.activeRailCat);
+      });
+      renderRailwayDrawer();
+      scheduleRender();
+    });
+
+    document.getElementById("rail-op-select").addEventListener("change", (e) => {
+      state.railOpFilter = e.target.value;
+      state.railListLimit = 40;
+      renderRailwayDrawer();
+      scheduleRender();
+    });
+
+    document.getElementById("rail-sort-select").addEventListener("change", (e) => {
+      state.railSortBy = e.target.value;
+      state.railListLimit = 40;
+      renderRailwayDrawer();
+    });
+
+    document.getElementById("btn-rail-toggle-atts").addEventListener("click", () => {
+      state.railOnlyWithAtts = !state.railOnlyWithAtts;
+      state.railListLimit = 40;
+      renderRailwayDrawer();
+      scheduleRender();
+    });
+
+    document.getElementById("btn-rail-toggle-view").addEventListener("click", () => {
+      state.railOnlyInView = !state.railOnlyInView;
+      state.railListLimit = 40;
+      renderRailwayDrawer();
+    });
+
+    const resetBtn = document.getElementById("btn-rail-reset-filters");
+    if (resetBtn) resetBtn.addEventListener("click", resetAllRailFilters);
 
     const moreBtn = document.getElementById("btn-rail-load-more");
     if (moreBtn) {
@@ -4459,6 +4664,7 @@
           state.railFilterText = val;
           state.railListLimit = 40;
           renderRailwayDrawer();
+          scheduleRender();
           const nextInp = document.getElementById("rail-inline-filter");
           if (nextInp) {
             nextInp.focus();
@@ -4471,6 +4677,8 @@
   }
 
   function buildRailLineCardHtml(l) {
+    const kmTxt = l.km ? `${l.km} km` : "";
+    const attBadge = l.nearAtts && l.nearAtts.length ? `<span class="rail-att-mini">✨ ${l.nearAtts.length}</span>` : "";
     return `
       <div class="rail-line-card" data-rail-line="${l.id}">
         <div class="rail-line-stripe" style="background:${escapeHtml(l.col)}"></div>
@@ -4480,7 +4688,10 @@
         </div>
         <div class="rail-line-badges">
           <span class="rail-cat-pill" style="background:${escapeHtml(l.col)}">${escapeHtml(railCatLabel(l.cat))}</span>
-          <span class="rail-stn-count">${escapeHtml(t("rail.stationsCount", { n: l.stns.length }))}</span>
+          <div class="rail-meta-sub">
+            <span>${escapeHtml(t("rail.stationsCount", { n: l.stns.length }))}${kmTxt ? ` · ${kmTxt}` : ""}</span>
+            ${attBadge}
+          </div>
         </div>
       </div>
     `;
@@ -5220,8 +5431,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797605735").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797605735").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797606177").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797606177").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

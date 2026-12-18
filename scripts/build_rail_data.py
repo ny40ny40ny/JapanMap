@@ -226,6 +226,16 @@ def order_stations_geographically(stns: list[tuple[int, float, float]]) -> list[
     return [stns[i][0] for i in ordered]
 
 
+def haversine_km(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    dlat = math.radians(lat2 - lat1)
+    dlon = math.radians(lon2 - lon1)
+    a = (
+        math.sin(dlat / 2) ** 2
+        + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
+    )
+    return 6371.0 * 2.0 * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+
+
 def load_muni_centroids() -> dict[str, tuple[float, float, str]]:
     """Compute (lon, lat, prefCode) centroids for all municipalities from data/muni/*.geojson."""
     centroids: dict[str, tuple[float, float, str]] = {}
@@ -305,12 +315,15 @@ def main() -> None:
         tol = 0.00035 if cat in ("subway", "tram") else 0.00075
         simp_chains = []
         min_x, min_y, max_x, max_y = 999.0, 999.0, -999.0, -999.0
+        total_km = 0.0
         for ch in chains:
             sp = douglas_peucker(ch, tol)
             if len(sp) < 2:
                 continue
             flat = []
-            for x, y in sp:
+            for p_i, (x, y) in enumerate(sp):
+                if p_i > 0:
+                    total_km += haversine_km(sp[p_i - 1][0], sp[p_i - 1][1], x, y)
                 rx = round(x, 4)
                 ry = round(y, 4)
                 if rx < min_x: min_x = rx
@@ -331,6 +344,8 @@ def main() -> None:
             "cat": cat,
             "rc": rc,
             "col": col,
+            "km": round(total_km, 1),
+            "regs": [],
             "bbox": [min_x, min_y, max_x, max_y],
             "segs": simp_chains,
             "stns": [],
@@ -401,8 +416,46 @@ def main() -> None:
     for lid, stn_tuples in line_stn_coords.items():
         lines_out[lid]["stns"] = order_stations_geographically(stn_tuples)
 
-    # 3. Precompute nearby attractions for every rail line (within ~8 km of any station on that line)
+    # 3. Assign regions to every rail line & precompute nearby attractions
     muni_centroids = load_muni_centroids()
+    prefs_meta = json.loads((DATA_DIR / "prefectures.json").read_text(encoding="utf-8"))
+    pref_to_reg = {p["code"]: p["regionKey"] for p in prefs_meta}
+    # Spatial bucket for fast nearest-municipality region lookup
+    muni_pts = [(lon, lat, pref_to_reg.get(pcode, "")) for lon, lat, pcode in muni_centroids.values()]
+    muni_grid: dict[tuple[int, int], list[tuple[float, float, str]]] = defaultdict(list)
+    for lon, lat, reg in muni_pts:
+        muni_grid[(int(lon * 2), int(lat * 2))].append((lon, lat, reg))
+
+    def lookup_region(lon: float, lat: float) -> str:
+        gx, gy = int(lon * 2), int(lat * 2)
+        best_d = 999.0
+        best_r = ""
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for mlon, mlat, mreg in muni_grid.get((gx + dx, gy + dy), ()):
+                    d = (lon - mlon) ** 2 + (lat - mlat) ** 2
+                    if d < best_d:
+                        best_d = d
+                        best_r = mreg
+        return best_r
+
+    reg_order = {"hokkaido": 0, "tohoku": 1, "kanto": 2, "chubu": 3, "kinki": 4, "chugoku": 5, "shikoku": 6, "kyushu": 7}
+    for line in lines_out:
+        reg_set = set()
+        if line["stns"]:
+            # Sample stations (endpoints + evenly spaced) to capture multi-region trunks like Tokaido Shinkansen
+            step = max(1, len(line["stns"]) // 16)
+            for si in line["stns"][::step] + [line["stns"][-1]]:
+                r = lookup_region(stations_out[si][1], stations_out[si][2])
+                if r:
+                    reg_set.add(r)
+        elif line["segs"]:
+            b = line["bbox"]
+            r = lookup_region((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+            if r:
+                reg_set.add(r)
+        line["regs"] = sorted(reg_set, key=lambda r: reg_order.get(r, 9))
+
     attractions = json.loads((DATA_DIR / "attractions.json").read_text(encoding="utf-8"))
     att_pts = []
     for a in attractions:
