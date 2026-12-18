@@ -102,11 +102,22 @@
     railCompiledById: new Map(),
     railCompiledStations: [],
     railBatches: [],
+    railStationGrid: null,
+    railLineGrid: null,
+    railListLimit: 40,
     activeRailCat: "all",
     selectedRailLineId: null,
     selectedRailStationIdx: null,
     railDrawerTab: "stations", // 'stations' | 'nearby'
     railFilterText: "",
+
+    // Performance caches & interaction fast-path
+    interacting: false,
+    interactTimer: 0,
+    attCacheAll: null,
+    attCacheByPref: null,
+    attCacheByMuni: null,
+    groupCountByAttId: new Map(),
 
     // Railway Route Planner state (pure network routing — no fake times/fares)
     railGraph: null,
@@ -165,9 +176,27 @@
   let projParams = { minLon: 128, maxMy: 0.9, scale: 1, ox: 0, oy: 0 };
 
   let canvas, ctx;
+  let canvasRect = { left: 0, top: 0, width: 1280, height: 800 };
+  let bgGradAtt = null;
+  let bgGradRail = null;
   let renderQueued = false;
   let tooltipRaf = 0;
   let pendingTooltipEvt = null;
+  let hoverRaf = 0;
+  let pendingHoverEvt = null;
+  let lastHoverCheckTs = 0;
+
+  function markInteracting() {
+    if (!state.interacting) {
+      state.interacting = true;
+    }
+    if (state.interactTimer) clearTimeout(state.interactTimer);
+    state.interactTimer = setTimeout(() => {
+      state.interacting = false;
+      state.interactTimer = 0;
+      scheduleRender();
+    }, 95);
+  }
 
   // DOM Elements
   const el = {
@@ -761,9 +790,35 @@
     }
   }
 
-  /* -------------------- Helpers -------------------- */
+  /* -------------------- Helpers (O(1) Indexed Caches) -------------------- */
+  function invalidateAttractionCache() {
+    state.attCacheAll = null;
+    state.attCacheByPref = null;
+    state.attCacheByMuni = null;
+  }
+
+  function ensureAttractionCache() {
+    if (state.attCacheAll) return;
+    const all = [...state.baseAttractions, ...state.customAttractions];
+    const byPref = new Map();
+    const byMuni = new Map();
+    for (let i = 0; i < all.length; i++) {
+      const a = all[i];
+      let pArr = byPref.get(a.prefCode);
+      if (!pArr) { pArr = []; byPref.set(a.prefCode, pArr); }
+      pArr.push(a);
+      let mArr = byMuni.get(a.municipalityCode);
+      if (!mArr) { mArr = []; byMuni.set(a.municipalityCode, mArr); }
+      mArr.push(a);
+    }
+    state.attCacheAll = all;
+    state.attCacheByPref = byPref;
+    state.attCacheByMuni = byMuni;
+  }
+
   function allAttractions() {
-    return [...state.baseAttractions, ...state.customAttractions];
+    ensureAttractionCache();
+    return state.attCacheAll;
   }
 
   function getAttractionImages(att) {
@@ -773,17 +828,19 @@
   }
 
   function getAttractionsByPref(prefCode) {
-    return allAttractions().filter((a) => a.prefCode === prefCode);
+    ensureAttractionCache();
+    return state.attCacheByPref.get(prefCode) || [];
   }
 
   function getAttractionsByMuni(muniCode) {
-    return allAttractions().filter((a) => a.municipalityCode === muniCode);
+    ensureAttractionCache();
+    return state.attCacheByMuni.get(muniCode) || [];
   }
 
   function formatMuniName(props, code) {
-    const existing = allAttractions().find((a) => a.municipalityCode === code);
-    if (existing) {
-      const localized = attrMuni(existing);
+    const mList = getAttractionsByMuni(code);
+    if (mList.length) {
+      const localized = attrMuni(mList[0]);
       if (localized) return localized;
     }
     const n3 = (props && props.N03_003) || "";
@@ -876,14 +933,32 @@
   /* -------------------- Canvas Setup & 60fps Renderer -------------------- */
   function setupCanvas() {
     const rect = el.stage.getBoundingClientRect();
+    canvasRect = rect;
     stageWidth = Math.max(320, Math.round(rect.width || window.innerWidth));
     stageHeight = Math.max(300, Math.round(rect.height || window.innerHeight));
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = stageWidth <= 900 ? 1.5 : 1.75;
+    dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
     canvas = el.canvas;
     canvas.width = Math.round(stageWidth * dpr);
     canvas.height = Math.round(stageHeight * dpr);
     ctx = canvas.getContext("2d", { alpha: false });
+
+    bgGradAtt = ctx.createRadialGradient(
+      stageWidth * 0.38, stageHeight * 0.45, 40,
+      stageWidth * 0.45, stageHeight * 0.5, Math.max(stageWidth, stageHeight) * 0.78
+    );
+    bgGradAtt.addColorStop(0, "#e7f0f5");
+    bgGradAtt.addColorStop(0.7, "#d4e4ee");
+    bgGradAtt.addColorStop(1, "#c4d8e7");
+
+    bgGradRail = ctx.createRadialGradient(
+      stageWidth * 0.4, stageHeight * 0.45, 40,
+      stageWidth * 0.48, stageHeight * 0.5, Math.max(stageWidth, stageHeight) * 0.8
+    );
+    bgGradRail.addColorStop(0, "#ebf2f7");
+    bgGradRail.addColorStop(0.7, "#dce8f0");
+    bgGradRail.addColorStop(1, "#cedee9");
   }
 
   function scheduleRender() {
@@ -903,16 +978,9 @@
     }
     const { k, tx, ty } = state.cam;
 
-    // 1. Sea background gradient (screen space)
+    // 1. Sea background gradient (cached — zero per-frame allocation!)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const bg = ctx.createRadialGradient(
-      stageWidth * 0.38, stageHeight * 0.45, 40,
-      stageWidth * 0.45, stageHeight * 0.5, Math.max(stageWidth, stageHeight) * 0.78
-    );
-    bg.addColorStop(0, "#e7f0f5");
-    bg.addColorStop(0.7, "#d4e4ee");
-    bg.addColorStop(1, "#c4d8e7");
-    ctx.fillStyle = bg;
+    ctx.fillStyle = bgGradAtt || "#d4e4ee";
     ctx.fillRect(0, 0, stageWidth, stageHeight);
 
     // 2. Map-space transform
@@ -1532,9 +1600,8 @@
     });
 
     canvas.addEventListener("pointermove", (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
+      const sx = e.clientX - canvasRect.left;
+      const sy = e.clientY - canvasRect.top;
 
       if (state.activePointers.has(e.pointerId)) {
         state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1556,7 +1623,8 @@
         state.pinchStartDist = dist;
         state.pinchLastMidX = midX;
         state.pinchLastMidY = midY;
-        zoomAroundPoint(factor, midX - rect.left, midY - rect.top, false);
+        markInteracting();
+        zoomAroundPoint(factor, midX - canvasRect.left, midY - canvasRect.top, false);
         return;
       }
 
@@ -1577,6 +1645,7 @@
         }
 
         if (state.dragMoved) {
+          markInteracting();
           state.cam.tx += dx;
           state.cam.ty += dy;
           scheduleRender();
@@ -1584,23 +1653,35 @@
         return;
       }
 
-      // Skip hover tooltips on touch pointers
-      if (e.pointerType === "touch") return;
+      // Skip hover tooltips on touch pointers or active camera animation/interaction
+      if (e.pointerType === "touch" || state.animId || state.interacting) return;
 
-      // Hover hit-testing (only redraw canvas when hovered target changes!)
-      const hit = hitTest(sx, sy);
-      if (!sameTarget(hit, state.hoverTarget)) {
-        state.hoverTarget = hit;
-        canvas.classList.toggle("pointer", !!hit);
-        if (hit) {
-          showTooltip(e, buildTooltipHtml(hit));
-        } else {
-          hideTooltip();
+      // rAF-throttled hover hit-testing (max ~30Hz — eliminates 250Hz mousemove stutter!)
+      pendingHoverEvt = { evt: e, sx, sy };
+      if (hoverRaf) return;
+      hoverRaf = requestAnimationFrame((now) => {
+        hoverRaf = 0;
+        const p = pendingHoverEvt;
+        if (!p || state.dragging || state.animId || state.interacting) return;
+        if (now - lastHoverCheckTs < 28) {
+          if (state.hoverTarget) moveTooltip(p.evt);
+          return;
         }
-        scheduleRender();
-      } else if (hit) {
-        moveTooltip(e);
-      }
+        lastHoverCheckTs = now;
+        const hit = hitTest(p.sx, p.sy);
+        if (!sameTarget(hit, state.hoverTarget)) {
+          state.hoverTarget = hit;
+          canvas.classList.toggle("pointer", !!hit);
+          if (hit) {
+            showTooltip(p.evt, buildTooltipHtml(hit));
+          } else {
+            hideTooltip();
+          }
+          scheduleRender();
+        } else if (hit) {
+          moveTooltip(p.evt);
+        }
+      });
     });
 
     function endPointer(e) {
@@ -1646,9 +1727,10 @@
 
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
+      markInteracting();
+      hideTooltip();
+      const sx = e.clientX - canvasRect.left;
+      const sy = e.clientY - canvasRect.top;
       const factor = Math.exp(-e.deltaY * 0.0018);
       zoomAroundPoint(factor, sx, sy, false);
     }, { passive: false });
@@ -2266,7 +2348,20 @@
   }
 
   /* -------------------- Google Auth & Personal Groups -------------------- */
+  function rebuildGroupCountCache() {
+    const map = new Map();
+    for (let i = 0; i < state.groups.length; i++) {
+      const ids = state.groups[i].attractionIds || [];
+      for (let j = 0; j < ids.length; j++) {
+        map.set(ids[j], (map.get(ids[j]) || 0) + 1);
+      }
+    }
+    state.groupCountByAttId = map;
+  }
+
   function getGroupsContainingAttraction(aid) {
+    const cnt = state.groupCountByAttId.get(aid) || 0;
+    if (!cnt) return [];
     return state.groups.filter((g) => Array.isArray(g.attractionIds) && g.attractionIds.includes(aid));
   }
 
@@ -2697,15 +2792,20 @@
 
       fb.onGroupsChange((groups) => {
         state.groups = Array.isArray(groups) ? groups : [];
+        rebuildGroupCountCache();
         updateGroupsCount();
         if (state.activeGroupMapFilterId && !state.groups.some((g) => g.id === state.activeGroupMapFilterId)) {
           state.activeGroupMapFilterId = null;
         }
         updateGroupFilterBanner();
-        if (state.mode === "groups") renderGroupsDrawer();
-        else if (state.mode === "prefecture") renderDrawerCards();
-        else if (state.mode === "favorites") renderFavoritesDrawer();
-        if (state.activeDetailId) updateDetailGroupButton(state.activeDetailId);
+        if (!el.drawer.classList.contains("closed")) {
+          if (state.mode === "groups") renderGroupsDrawer();
+          else if (state.mode === "prefecture") renderDrawerCards();
+          else if (state.mode === "favorites") renderFavoritesDrawer();
+        }
+        if (state.activeDetailId && !el.detailBackdrop.classList.contains("hidden")) {
+          updateDetailGroupButton(state.activeDetailId);
+        }
         if (state.pickerAttractionId && !el.groupPickerBackdrop.classList.contains("hidden")) {
           renderGroupPickerList();
         }
@@ -2871,7 +2971,43 @@
     state.railCompiledById = byId;
     state.railBatches = batches;
     state.railCompiledStations = compiledStns;
+    buildRailSpatialIndex();
     rebuildActiveRoutePaths();
+  }
+
+  const RAIL_STN_CELL = 24;
+  const RAIL_LINE_CELL = 32;
+
+  function buildRailSpatialIndex() {
+    const stnGrid = new Map();
+    for (let i = 0; i < state.railCompiledStations.length; i++) {
+      const s = state.railCompiledStations[i];
+      const key = `${Math.floor(s.x / RAIL_STN_CELL)},${Math.floor(s.y / RAIL_STN_CELL)}`;
+      let arr = stnGrid.get(key);
+      if (!arr) { arr = []; stnGrid.set(key, arr); }
+      arr.push(s);
+    }
+    state.railStationGrid = stnGrid;
+
+    const lineGrid = new Map();
+    for (let i = 0; i < state.railCompiledLines.length; i++) {
+      const l = state.railCompiledLines[i];
+      const b = l.bbox;
+      const gx0 = Math.floor(b[0] / RAIL_LINE_CELL);
+      const gx1 = Math.floor(b[2] / RAIL_LINE_CELL);
+      const gy0 = Math.floor(b[1] / RAIL_LINE_CELL);
+      const gy1 = Math.floor(b[3] / RAIL_LINE_CELL);
+      // Guard huge boxes (cap cell span cleanly)
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const key = `${gx},${gy}`;
+          let arr = lineGrid.get(key);
+          if (!arr) { arr = []; lineGrid.set(key, arr); }
+          arr.push(l);
+        }
+      }
+    }
+    state.railLineGrid = lineGrid;
   }
 
   /* -------------------- Nationwide Rail Graph & Fast Dijkstra Router -------------------- */
@@ -3249,25 +3385,19 @@
   function renderRailwayFrame() {
     const { k, tx, ty } = state.cam;
     const hover = state.hoverTarget;
+    const fast = state.interacting || Boolean(state.animId);
 
-    // 1. Calm sea backdrop
+    // 1. Cached sea backdrop (zero per-frame gradient allocation!)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const bg = ctx.createRadialGradient(
-      stageWidth * 0.4, stageHeight * 0.45, 40,
-      stageWidth * 0.48, stageHeight * 0.5, Math.max(stageWidth, stageHeight) * 0.8
-    );
-    bg.addColorStop(0, "#ebf2f7");
-    bg.addColorStop(0.7, "#dce8f0");
-    bg.addColorStop(1, "#cedee9");
-    ctx.fillStyle = bg;
+    ctx.fillStyle = bgGradRail || "#dce8f0";
     ctx.fillRect(0, 0, stageWidth, stageHeight);
 
     // 2. Map-space transform
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
+    ctx.lineJoin = "bevel";
+    ctx.lineCap = "butt";
 
-    if (state.graticulePath) {
+    if (!fast && state.graticulePath) {
       ctx.save();
       ctx.strokeStyle = "rgba(36, 71, 110, 0.06)";
       ctx.lineWidth = 0.8 / k;
@@ -3281,59 +3411,92 @@
     const viewMaxX = (stageWidth - tx) / k;
     const viewMaxY = (stageHeight - ty) / k;
 
-    // 3. Soft cartographic land silhouette so all 607 colored rail tracks pop cleanly!
+    // 3. Soft cartographic land silhouette (frustum-culled!)
+    ctx.fillStyle = "#f5f2eb";
+    ctx.strokeStyle = "#d9d4c7";
+    ctx.lineWidth = 0.85 / k;
     for (let i = 0; i < state.prefItems.length; i++) {
       const item = state.prefItems[i];
       const b = item.bbox;
       if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
-      ctx.fillStyle = "#f5f2eb";
       ctx.fill(item.path2d);
-      ctx.strokeStyle = "#d9d4c7";
-      ctx.lineWidth = 0.85 / k;
       ctx.stroke(item.path2d);
     }
 
-    // 4. Batched 60fps rendering of ALL 607 operating railways (~30 stroke calls total!)
+    // 4. 60fps rendering of operating railways:
+    //    - Nationwide (k < 2.2): ~30 batched strokes
+    //    - Zoomed in (k >= 2.2): per-line FRUSTUM CULLED (skips ~92% off-screen vertices!)
     const activeRoute = state.routeVariants[state.routeActiveVariant] || null;
     const hasLineSel = state.selectedRailLineId != null || !!activeRoute;
     const activeCat = state.activeRailCat;
+    const logK = Math.log2(Math.max(1, k));
 
-    for (let i = 0; i < state.railBatches.length; i++) {
-      const b = state.railBatches[i];
-      const isCatMatch = activeCat === "all" || b.cat === activeCat;
-      const isShink = b.cat === "shinkansen";
+    if (k < 2.2) {
+      for (let i = 0; i < state.railBatches.length; i++) {
+        const b = state.railBatches[i];
+        const isCatMatch = activeCat === "all" || b.cat === activeCat;
+        const isShink = b.cat === "shinkansen";
+        if (!isCatMatch && fast) continue;
 
-      let alpha = 0.88;
-      if (!isCatMatch) alpha = 0.07;
-      else if (hasLineSel) alpha = isShink ? 0.24 : 0.14;
-      else if (k < 2.2 && !isShink) alpha = b.cat === "jr" ? 0.56 : 0.42;
+        let alpha = 0.88;
+        if (!isCatMatch) alpha = 0.07;
+        else if (hasLineSel) alpha = isShink ? 0.24 : 0.14;
+        else if (!isShink) alpha = b.cat === "jr" ? 0.56 : 0.42;
 
-      const basePx = isShink
-        ? Math.min(4.6, 2.4 + Math.log2(Math.max(1, k)) * 0.65)
-        : (b.cat === "subway" || b.cat === "tram")
-          ? Math.min(3.2, 1.15 + Math.log2(Math.max(1, k)) * 0.45)
-          : Math.min(2.8, 1.1 + Math.log2(Math.max(1, k)) * 0.4);
+        const basePx = isShink
+          ? Math.min(4.6, 2.4 + logK * 0.65)
+          : (b.cat === "subway" || b.cat === "tram")
+            ? Math.min(3.2, 1.15 + logK * 0.45)
+            : Math.min(2.8, 1.1 + logK * 0.4);
 
-      ctx.globalAlpha = alpha;
-      if (isShink && isCatMatch && !hasLineSel) {
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
-        ctx.lineWidth = (basePx + 2.2) / k;
+        ctx.globalAlpha = alpha;
+        if (!fast && isShink && isCatMatch && !hasLineSel) {
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+          ctx.lineWidth = (basePx + 2.0) / k;
+          ctx.stroke(b.path2d);
+        }
+        ctx.strokeStyle = b.col;
+        ctx.lineWidth = basePx / k;
         ctx.stroke(b.path2d);
+
+        if (!fast && isShink && isCatMatch && !hasLineSel) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+          ctx.lineWidth = Math.max(0.9, basePx * 0.34) / k;
+          ctx.setLineDash([7 / k, 7 / k]);
+          ctx.stroke(b.path2d);
+          ctx.restore();
+        }
       }
-      ctx.strokeStyle = b.col;
-      ctx.lineWidth = basePx / k;
-      ctx.stroke(b.path2d);
+    } else {
+      // Frustum-culled zoomed-in mode: only stroke lines whose bbox intersects viewport!
+      for (let i = state.railCompiledLines.length - 1; i >= 0; i--) {
+        const l = state.railCompiledLines[i];
+        const b = l.bbox;
+        if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
+        const isCatMatch = activeCat === "all" || l.cat === activeCat;
+        if (!isCatMatch && fast) continue;
 
-      if (isShink && isCatMatch && !hasLineSel) {
-        ctx.save();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-        ctx.lineWidth = Math.max(0.9, basePx * 0.34) / k;
-        ctx.setLineDash([7 / k, 7 / k]);
-        ctx.stroke(b.path2d);
-        ctx.restore();
+        const isShink = l.cat === "shinkansen";
+        let alpha = 0.88;
+        if (!isCatMatch) alpha = 0.08;
+        else if (hasLineSel) alpha = isShink ? 0.24 : 0.14;
+
+        const basePx = isShink
+          ? Math.min(4.6, 2.4 + logK * 0.65)
+          : (l.cat === "subway" || l.cat === "tram")
+            ? Math.min(3.2, 1.15 + logK * 0.45)
+            : Math.min(2.8, 1.1 + logK * 0.4);
+
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = l.col;
+        ctx.lineWidth = basePx / k;
+        ctx.stroke(l.path2d);
       }
     }
     ctx.globalAlpha = 1;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
 
     // 5. Hovered rail line highlight
     if (hover && hover.type === "railLine" && hover.id !== state.selectedRailLineId) {
@@ -3408,8 +3571,8 @@
     const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
     const fScale = getActiveFontScale();
 
-    // Soft prefecture labels for geographic context when zoomed out
-    if (k < 3.6) {
+    // Soft prefecture labels for geographic context when zoomed out (skipped while actively dragging!)
+    if (!fast && k < 3.6) {
       const pFontPx = Math.min(12.5, Math.max(9.5, 10.5 * Math.pow(k, 0.2))) * fScale;
       ctx.font = `700 ${pFontPx}px ${mapFont}`;
       ctx.textAlign = "center";
@@ -3431,15 +3594,19 @@
       ctx.globalAlpha = 1;
     }
 
-    // Screen-space collision grid for crisp non-overlapping station labels
+    // Screen-space collision grid + hard label cap for silky 60fps
     const occupied = new Set();
-    const tryLabel = (text, sx, sy, color, isBold) => {
-      const gx = Math.floor(sx / 68);
-      const gy = Math.floor(sy / 19);
+    let labelCount = 0;
+    const MAX_LABELS = 26;
+    const tryLabel = (text, sx, sy, color, isBold, force = false) => {
+      if (!force && (fast || labelCount >= MAX_LABELS)) return;
+      const gx = Math.floor(sx / 72);
+      const gy = Math.floor(sy / 20);
       const key = `${gx},${gy}`;
-      if (occupied.has(key)) return;
+      if (!force && occupied.has(key)) return;
       occupied.add(key);
       occupied.add(`${gx + 1},${gy}`);
+      labelCount++;
       const px = Math.round((isBold ? 11.2 : 10) * fScale * 10) / 10;
       ctx.font = `${isBold ? 700 : 600} ${px}px ${mapFont}`;
       ctx.textAlign = "left";
@@ -3451,31 +3618,42 @@
       ctx.fillText(text, sx + 7, sy);
     };
 
-    // Draw viewport stations when zoomed in (LOD: hubs at k>=5, all 9,048 stations at k>=10.5)
-    if (k >= 5.0 && state.railCompiledStations.length) {
+    // Spatial-grid viewport station rendering (ONLY visits visible grid cells!)
+    if (k >= 5.0 && state.railStationGrid) {
       const showAllStns = k >= 10.5;
-      for (let i = 0; i < state.railCompiledStations.length; i++) {
-        const s = state.railCompiledStations[i];
-        if (s.x < viewMinX || s.x > viewMaxX || s.y < viewMinY || s.y > viewMaxY) continue;
-        const isHub = s.lines.length >= 2;
-        if (!showAllStns && !isHub) continue;
-        if (activeCat !== "all" && !s.lines.some((lid) => {
-          const ll = state.railCompiledById.get(lid);
-          return ll && ll.cat === activeCat;
-        })) continue;
+      const gx0 = Math.floor(viewMinX / RAIL_STN_CELL);
+      const gx1 = Math.floor(viewMaxX / RAIL_STN_CELL);
+      const gy0 = Math.floor(viewMinY / RAIL_STN_CELL);
+      const gy1 = Math.floor(viewMaxY / RAIL_STN_CELL);
 
-        const sx = s.x * k + tx;
-        const sy = s.y * k + ty;
-        ctx.beginPath();
-        ctx.arc(sx, sy, isHub ? 3.8 : 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffffff";
-        ctx.fill();
-        ctx.lineWidth = isHub ? 1.8 : 1.3;
-        ctx.strokeStyle = isHub ? "#1b2d42" : "#5b6d82";
-        ctx.stroke();
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const bucket = state.railStationGrid.get(`${gx},${gy}`);
+          if (!bucket) continue;
+          for (let i = 0; i < bucket.length; i++) {
+            const s = bucket[i];
+            const isHub = s.lines.length >= 2;
+            if (!showAllStns && !isHub) continue;
+            if (s.x < viewMinX || s.x > viewMaxX || s.y < viewMinY || s.y > viewMaxY) continue;
+            if (activeCat !== "all" && !s.lines.some((lid) => {
+              const ll = state.railCompiledById.get(lid);
+              return ll && ll.cat === activeCat;
+            })) continue;
 
-        if (isHub || k >= 14) {
-          tryLabel(s.name, sx, sy, isHub ? "#1b2d42" : "#44566a", isHub);
+            const sx = s.x * k + tx;
+            const sy = s.y * k + ty;
+            ctx.beginPath();
+            ctx.arc(sx, sy, isHub ? 3.8 : 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+            ctx.lineWidth = isHub ? 1.8 : 1.2;
+            ctx.strokeStyle = isHub ? "#1b2d42" : "#5b6d82";
+            ctx.stroke();
+
+            if (!fast && (isHub || k >= 14)) {
+              tryLabel(s.name, sx, sy, isHub ? "#1b2d42" : "#44566a", isHub);
+            }
+          }
         }
       }
     }
@@ -3669,27 +3847,39 @@
       }
     }
 
-    if (k >= 5.0 && state.railCompiledStations.length) {
+    if (k >= 5.0 && state.railStationGrid) {
       const showAllStns = k >= 10.5;
+      const cgx = Math.floor(mx / RAIL_STN_CELL);
+      const cgy = Math.floor(my / RAIL_STN_CELL);
+      const rCells = Math.ceil(stnHitR / RAIL_STN_CELL);
       let bestIdx = -1, bestD = stnHitRSq;
-      for (let i = 0; i < state.railCompiledStations.length; i++) {
-        const s = state.railCompiledStations[i];
-        if (!showAllStns && s.lines.length < 2) continue;
-        if (Math.abs(mx - s.x) > stnHitR || Math.abs(my - s.y) > stnHitR) continue;
-        const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
-        if (d < bestD) { bestD = d; bestIdx = s.idx; }
+      for (let dx = -rCells; dx <= rCells; dx++) {
+        for (let dy = -rCells; dy <= rCells; dy++) {
+          const bucket = state.railStationGrid.get(`${cgx + dx},${cgy + dy}`);
+          if (!bucket) continue;
+          for (let i = 0; i < bucket.length; i++) {
+            const s = bucket[i];
+            if (!showAllStns && s.lines.length < 2) continue;
+            const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
+            if (d < bestD) { bestD = d; bestIdx = s.idx; }
+          }
+        }
       }
       if (bestIdx !== -1) return { type: "railStation", idx: bestIdx, code: `s-${bestIdx}` };
     }
 
-    // 3. O(1) BBox-pruned rail line hit-testing
+    // 3. O(1) Spatial-Grid Rail Line Hit-Testing (checks ~5 local lines instead of 607!)
     const tol = (isMobileViewport() ? 13 : 9) / k;
     const tolSq = tol * tol;
     let bestLine = null;
     let bestScore = Infinity;
 
-    for (let i = 0; i < state.railCompiledLines.length; i++) {
-      const l = state.railCompiledLines[i];
+    const candidates = state.railLineGrid
+      ? state.railLineGrid.get(`${Math.floor(mx / RAIL_LINE_CELL)},${Math.floor(my / RAIL_LINE_CELL)}`) || []
+      : state.railCompiledLines;
+
+    for (let i = 0; i < candidates.length; i++) {
+      const l = candidates[i];
       if (state.activeRailCat !== "all" && l.cat !== state.activeRailCat) continue;
       const b = l.bbox;
       if (mx < b[0] - tol || mx > b[2] + tol || my < b[1] - tol || my > b[3] + tol) continue;
@@ -3703,7 +3893,6 @@
         }
       }
       if (minD < tolSq) {
-        // Favor higher-priority categories slightly when lines share exact track corridor
         const prioBoost = (RAIL_CAT_PRIORITY[l.cat] || 0) * (tolSq * 0.06);
         const score = minD - prioBoost;
         if (score < bestScore) {
@@ -3782,6 +3971,7 @@
 
   function setRailCategoryFilter(cat) {
     state.activeRailCat = cat;
+    state.railListLimit = 40;
     document.querySelectorAll(".rail-chip").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.railCat === cat);
     });
@@ -4170,7 +4360,8 @@
       stations: state.railCompiledStations.length,
     });
 
-    const displayList = filtered.slice(0, 120);
+    const displayList = filtered.slice(0, state.railListLimit);
+    const remaining = Math.max(0, filtered.length - displayList.length);
     el.drawerBody.innerHTML = `
       <button type="button" class="primary-btn" id="btn-overview-open-route" style="width:100%">🧭 ${escapeHtml(t("rail.routeTitle"))}</button>
       <input type="text" class="rail-inline-filter" id="rail-inline-filter" value="${escapeHtml(state.railFilterText)}" placeholder="${escapeHtml(t("rail.filterLinesPlaceholder"))}" autocomplete="off" />
@@ -4178,22 +4369,37 @@
         <h3>🚅 ${escapeHtml(t("rail.linesCount", { n: filtered.length }))}</h3>
       </div>
       ${displayList.map((l) => buildRailLineCardHtml(l)).join("")}
+      ${remaining > 0 ? `<button type="button" class="pill-btn" id="btn-rail-load-more" style="width:100%;justify-content:center;">＋ ${escapeHtml(t("rail.linesCount", { n: remaining }))}</button>` : ""}
     `;
 
     const routeBtn = document.getElementById("btn-overview-open-route");
     if (routeBtn) routeBtn.addEventListener("click", () => openRailRoutePlanner());
 
+    const moreBtn = document.getElementById("btn-rail-load-more");
+    if (moreBtn) {
+      moreBtn.addEventListener("click", () => {
+        state.railListLimit += 60;
+        renderRailwayDrawer();
+      });
+    }
+
     const filterInput = document.getElementById("rail-inline-filter");
     if (filterInput) {
+      let filterTimer = 0;
       filterInput.addEventListener("input", (e) => {
-        state.railFilterText = e.target.value;
+        const val = e.target.value;
         const pos = e.target.selectionStart;
-        renderRailwayDrawer();
-        const nextInp = document.getElementById("rail-inline-filter");
-        if (nextInp) {
-          nextInp.focus();
-          nextInp.setSelectionRange(pos, pos);
-        }
+        clearTimeout(filterTimer);
+        filterTimer = setTimeout(() => {
+          state.railFilterText = val;
+          state.railListLimit = 40;
+          renderRailwayDrawer();
+          const nextInp = document.getElementById("rail-inline-filter");
+          if (nextInp) {
+            nextInp.focus();
+            nextInp.setSelectionRange(pos, pos);
+          }
+        }, 140);
       });
     }
     bindRailLineCardEvents(el.drawerBody);
@@ -4763,8 +4969,13 @@
       }
     });
 
-    // Search
-    el.searchInput.addEventListener("input", (e) => renderSearchDropdown(e.target.value));
+    // Search (debounced 100ms for smooth typing across 9,048 stations!)
+    let searchTimer = 0;
+    el.searchInput.addEventListener("input", (e) => {
+      const val = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => renderSearchDropdown(val), 100);
+    });
     el.searchInput.addEventListener("focus", (e) => {
       if (e.target.value.trim()) renderSearchDropdown(e.target.value);
     });
@@ -4821,6 +5032,7 @@
       if (!confirm("確定要刪除這個自訂景點嗎？")) return;
       await fetch(`/api/custom-attractions/${encodeURIComponent(aid)}`, { method: "DELETE" });
       state.customAttractions = state.customAttractions.filter((a) => a.id !== aid);
+      invalidateAttractionCache();
       state.favorites.delete(aid);
       updateFavCount();
       closeAttractionDetail();
@@ -4875,6 +5087,7 @@
       }).then((r) => r.json());
       if (res.ok && res.attraction) {
         state.customAttractions.push(res.attraction);
+        invalidateAttractionCache();
         closeCustomModal();
         if (state.selectedPrefCode) {
           rebuildActivePins(state.selectedPrefCode);

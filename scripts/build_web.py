@@ -308,6 +308,7 @@ def build_app_js() -> None:
       if (!aid) return;
       if (!confirm("確定要刪除這個自訂景點嗎？")) return;
       state.customAttractions = state.customAttractions.filter((a) => a.id !== aid);
+      invalidateAttractionCache();
       state.favorites.delete(aid);
       saveWebStore();
       updateFavCount();
@@ -348,6 +349,7 @@ def build_app_js() -> None:
         isCustom: true,
       };
       state.customAttractions.push(newItem);
+      invalidateAttractionCache();
       saveWebStore();
       closeCustomModal();
       if (state.selectedPrefCode) {
