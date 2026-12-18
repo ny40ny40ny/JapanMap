@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import subprocess
 import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -13,6 +15,18 @@ DATA_DIR = ROOT / "data"
 ASSETS_DIR = ROOT / "assets"
 DOCS_DIR = ROOT / "docs"
 BUILD_VER = str(int(time.time()))
+
+
+def get_version_label() -> str:
+    ts = datetime.now().strftime("%Y.%m.%d-%H%M")
+    sha = ""
+    try:
+        sha = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except Exception:
+        pass
+    return f"v{ts}" + (f" · {sha}" if sha else "")
 
 GOOGLE_FONTS_HEAD = f"""  <link rel="icon" type="image/png" href="./assets/icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -195,6 +209,7 @@ def build_index_html() -> None:
     )
     html = html.replace('<script src="/web/app.js"></script>', f'<input type="file" id="web-photo-input" accept="image/*" multiple class="hidden" />\n  <script src="./app.js?v={BUILD_VER}"></script>')
     html = html.replace("日本旅圖 — 日本互動地圖桌面版", "日本旅圖 — 互動式日本旅遊地圖")
+    html = html.replace("DEV · local", get_version_label())
     (DOCS_DIR / "index.html").write_text(html, encoding="utf-8")
 
 
