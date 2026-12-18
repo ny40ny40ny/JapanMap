@@ -876,28 +876,41 @@
     return compileMunicipalitiesForPref(prefCode, rawFc);
   }
 
+  function shortenAttractionLabel(name) {
+    const s = String(name || "").trim();
+    const primary = s.split(/[・／/（(與及＆&]/)[0].trim() || s;
+    return primary.length > 14 ? primary.slice(0, 13) + "…" : primary;
+  }
+
   function rebuildActivePins(prefCode) {
-    const byMuni = new Map();
-    for (const a of getAttractionsByPref(prefCode)) {
-      if (!byMuni.has(a.municipalityCode)) byMuni.set(a.municipalityCode, 0);
-      byMuni.set(a.municipalityCode, byMuni.get(a.municipalityCode) + 1);
-    }
+    const atts = getAttractionsByPref(prefCode);
     const pins = [];
-    for (const [mCode, count] of byMuni.entries()) {
-      const m = state.muniItemByCode.get(mCode);
-      if (!m) continue;
-      const fullName = formatMuniName(m.props, mCode);
-      const lang = i18n() ? i18n().getLang() : "zh-TW";
-      const shortLabel = lang === "en"
-        ? fullName.replace(/,.*$/, "").replace(/\s+(Ward|City|Town|Village)$/i, "")
-        : fullName.replace(/^.+市(.+[區区])$/, "$1");
+    for (let i = 0; i < atts.length; i++) {
+      const a = atts[i];
+      let cx, cy, exactGps = false;
+      if (typeof a.lon === "number" && typeof a.lat === "number") {
+        const pt = project(a.lon, a.lat);
+        cx = pt[0];
+        cy = pt[1];
+        exactGps = true;
+      } else {
+        const m = state.muniItemByCode.get(a.municipalityCode);
+        if (!m) continue;
+        cx = m.centroid[0];
+        cy = m.centroid[1];
+      }
+      const fullName = attrName(a);
       pins.push({
-        muniCode: mCode,
+        id: a.id,
+        att: a,
+        muniCode: a.municipalityCode,
         name: fullName,
-        shortLabel,
-        count,
-        cx: m.centroid[0],
-        cy: m.centroid[1],
+        shortLabel: shortenAttractionLabel(fullName),
+        category: attrCategory(a.category),
+        muniName: attrMuni(a),
+        cx,
+        cy,
+        exactGps,
       });
     }
     state.activePins = pins;
@@ -1251,7 +1264,11 @@
         ctx.stroke(batches.attBatch);
       }
 
-      const hoverCode = hover && (hover.type === "muni" || hover.type === "pin") ? hover.code : null;
+      const hoverCode = hover && hover.type === "muni"
+        ? hover.code
+        : hover && hover.type === "pin"
+          ? hover.muniCode
+          : null;
       if (hoverCode && hoverCode !== state.selectedMuniCode) {
         const hMuni = state.muniItemByCode.get(hoverCode);
         if (hMuni && hMuni.prefCode === state.selectedPrefCode) {
@@ -1392,56 +1409,110 @@
     ctx.restore();
   }
 
+  function buildVisiblePinClusters(k, tx, ty) {
+    const clusters = [];
+    const mergeDistSq = 20 * 20;
+    for (let i = 0; i < state.activePins.length; i++) {
+      const p = state.activePins[i];
+      const sx = p.cx * k + tx;
+      const sy = p.cy * k + ty;
+      if (sx < -30 || sx > stageWidth + 30 || sy < 40 || sy > stageHeight + 30) continue;
+
+      let merged = null;
+      for (let j = 0; j < clusters.length; j++) {
+        const c = clusters[j];
+        const dx = sx - c.sx;
+        const dy = sy - c.sy;
+        if (dx * dx + dy * dy <= mergeDistSq) {
+          merged = c;
+          break;
+        }
+      }
+      if (merged) {
+        const n = merged.items.length;
+        merged.sx = (merged.sx * n + sx) / (n + 1);
+        merged.sy = (merged.sy * n + sy) / (n + 1);
+        merged.items.push(p);
+      } else {
+        clusters.push({ sx, sy, items: [p] });
+      }
+    }
+    return clusters;
+  }
+
   function drawActivePins(k, tx, ty, hover) {
-    // Draw non-hovered/non-active first, then active/hovered on top
-    const ordered = [...state.activePins].sort((a, b) => {
-      const aTop = (a.muniCode === state.selectedMuniCode ? 2 : 0) + (hover && hover.code === a.muniCode ? 1 : 0);
-      const bTop = (b.muniCode === state.selectedMuniCode ? 2 : 0) + (hover && hover.code === b.muniCode ? 1 : 0);
-      return aTop - bTop;
+    const clusters = buildVisiblePinClusters(k, tx, ty);
+    const ordered = clusters.sort((a, b) => {
+      const aAct = a.items.some((p) => p.muniCode === state.selectedMuniCode) ? 2 : 0;
+      const bAct = b.items.some((p) => p.muniCode === state.selectedMuniCode) ? 2 : 0;
+      const aHov = hover && hover.type === "pin" && a.items.some((p) => p.id === hover.code) ? 1 : 0;
+      const bHov = hover && hover.type === "pin" && b.items.some((p) => p.id === hover.code) ? 1 : 0;
+      return (aAct + aHov) - (bAct + bHov);
     });
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
 
-    for (let i = 0; i < ordered.length; i++) {
-      const p = ordered[i];
-      const sx = p.cx * k + tx;
-      const sy = p.cy * k + ty;
-      if (sx < -30 || sx > stageWidth + 30 || sy < 50 || sy > stageHeight + 30) continue;
+    const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
+    const fScale = getActiveFontScale();
+    const lblPx = Math.round(10.8 * fScale * 10) / 10;
+    const occupied = new Set();
 
-      const isAct = p.muniCode === state.selectedMuniCode;
-      const isHov = hover && hover.code === p.muniCode;
+    for (let i = 0; i < ordered.length; i++) {
+      const c = ordered[i];
+      const sx = c.sx;
+      const sy = c.sy;
+      const first = c.items[0];
+      const count = c.items.length;
+      const isAct = c.items.some((p) => p.muniCode === state.selectedMuniCode);
+      const isHov = hover && hover.type === "pin" && c.items.some((p) => p.id === hover.code);
 
       // Outer halo
       ctx.beginPath();
-      ctx.arc(sx, sy, isHov || isAct ? 14 : 12, 0, Math.PI * 2);
+      ctx.arc(sx, sy, isHov || isAct ? 13 : 11, 0, Math.PI * 2);
       ctx.fillStyle = isAct ? "rgba(36, 71, 110, 0.22)" : "rgba(200, 75, 49, 0.22)";
       ctx.fill();
 
-      // Solid dot
+      // Solid GPS pin dot
+      const r = count > 1 ? (isHov || isAct ? 9.5 : 8.5) : (isHov || isAct ? 7.8 : 6.6);
       ctx.beginPath();
-      ctx.arc(sx, sy, isHov || isAct ? 9.5 : 8.5, 0, Math.PI * 2);
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
       ctx.fillStyle = isAct ? "#24476e" : isHov ? "#ad3a23" : "#c84b31";
       ctx.fill();
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.9;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
 
-      // Count number
-      ctx.font = `800 9.5px "Segoe UI", sans-serif`;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(String(p.count), sx, sy + 0.5);
+      if (count > 1) {
+        ctx.font = `800 9.5px "Segoe UI", sans-serif`;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(String(count), sx, sy + 0.5);
+      } else {
+        // Crisp center GPS jewel dot
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+      }
 
-      // District name label below dot (scaled with Small/Medium/Large preference)
-      const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
-      const lblPx = Math.round(11 * getActiveFontScale() * 10) / 10;
-      ctx.font = `700 ${lblPx}px ${mapFont}`;
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-      ctx.strokeText(p.shortLabel, sx, sy + 19.5 + (getActiveFontScale() - 1) * 6);
-      ctx.fillStyle = isAct ? "#24476e" : "#1b2d42";
-      ctx.fillText(p.shortLabel, sx, sy + 19.5 + (getActiveFontScale() - 1) * 6);
+      // Non-overlapping exact attraction / cluster label
+      if (!state.interacting || isAct || isHov) {
+        const lbl = count > 1 ? `${first.shortLabel} +${count - 1}` : first.shortLabel;
+        const ly = sy + (count > 1 ? 18.5 : 16.5) + (fScale - 1) * 5;
+        const gx = Math.floor(sx / 76);
+        const gy = Math.floor(ly / 18);
+        const key = `${gx},${gy}`;
+        if (isAct || isHov || !occupied.has(key)) {
+          occupied.add(key);
+          ctx.font = `700 ${lblPx}px ${mapFont}`;
+          ctx.lineWidth = 3.2;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+          ctx.strokeText(lbl, sx, ly);
+          ctx.fillStyle = isAct ? "#24476e" : "#1b2d42";
+          ctx.fillText(lbl, sx, ly);
+        }
+      }
     }
   }
 
@@ -1468,17 +1539,16 @@
       }
     }
 
-    // 2. Active attraction pins (screen space — generous hit radius for touch & tiny islands!)
+    // 2. Active GPS attraction pins (clustered screen-space — generous hit radius!)
     if (isPrefMode) {
       const hitR = isMobileViewport() ? 18 : 14;
-      for (let i = state.activePins.length - 1; i >= 0; i--) {
-        const p = state.activePins[i];
-        const px = p.cx * k + tx;
-        const py = p.cy * k + ty;
-        const dx = sx - px;
-        const dy = sy - py;
+      const clusters = buildVisiblePinClusters(k, tx, ty);
+      for (let i = clusters.length - 1; i >= 0; i--) {
+        const c = clusters[i];
+        const dx = sx - c.sx;
+        const dy = sy - c.sy;
         if (dx * dx + dy * dy <= hitR * hitR) {
-          return { type: "pin", code: p.muniCode, pin: p };
+          return { type: "pin", code: c.items[0].id, muniCode: c.items[0].muniCode, cluster: c };
         }
       }
     }
@@ -1953,10 +2023,20 @@
         <div class="tt-badge">${escapeHtml(t("map.tooltipPrefBadge", { n: cnt }))}</div>
       `;
     }
-    if (hit.type === "pin") {
+    if (hit.type === "pin" && hit.cluster) {
+      const items = hit.cluster.items;
+      if (items.length === 1) {
+        const p = items[0];
+        return `
+          <div class="tt-title">📍 ${escapeHtml(p.name)}</div>
+          <div class="tt-sub">${escapeHtml(p.muniName)} · ${escapeHtml(p.category)}</div>
+          <div class="tt-badge">${escapeHtml(t("drawer.cardCta"))}</div>
+        `;
+      }
+      const namesPreview = items.slice(0, 3).map((p) => p.shortLabel).join("、");
       return `
-        <div class="tt-title">${escapeHtml(hit.pin.name)}</div>
-        <div class="tt-badge">${escapeHtml(t("map.tooltipMuniBadge", { n: hit.pin.count }))}</div>
+        <div class="tt-title">${escapeHtml(namesPreview)}${items.length > 3 ? "…" : ""}</div>
+        <div class="tt-badge">${escapeHtml(t("map.tooltipMuniBadge", { n: items.length }))}</div>
       `;
     }
     if (hit.type === "muni") {
@@ -1988,7 +2068,16 @@
     }
     if (hit.type === "inset" || hit.type === "pref") {
       selectPrefecture(hit.code);
-    } else if (hit.type === "pin" || hit.type === "muni") {
+    } else if (hit.type === "pin" && hit.cluster) {
+      const items = hit.cluster.items;
+      if (items.length === 1) {
+        selectMunicipality(items[0].muniCode, { panToMuni: false });
+        openAttractionDetail(items[0].id);
+      } else {
+        selectMunicipality(items[0].muniCode, { panToMuni: false });
+        zoomAroundPoint(2.2, hit.cluster.sx, hit.cluster.sy, true);
+      }
+    } else if (hit.type === "muni") {
       selectMunicipality(hit.code, { panToMuni: true });
     }
   }
@@ -3606,8 +3695,8 @@
     if (pEl) pEl.textContent = t("rail.loading");
     try {
       const [linesPayload, stationsArr] = await Promise.all([
-        fetch("./data/rail_lines.json?v=1797610469").then((r) => r.json()),
-        fetch("./data/rail_stations.json?v=1797610469").then((r) => r.json()),
+        fetch("./data/rail_lines.json?v=1797610937").then((r) => r.json()),
+        fetch("./data/rail_stations.json?v=1797610937").then((r) => r.json()),
       ]);
       state.rawRailMeta = linesPayload.meta || null;
       state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -5006,14 +5095,27 @@
 
     const attById = new Map(allAttractions().map((a) => [a.id, a]));
 
-    // View C: Selected Station (Shows all transfer lines + Set Origin/Dest + nearby spots)
+    // View C: Selected Station (Shows all transfer lines + Set Origin/Dest + Exact GPS Nearby Spots!)
     if (state.selectedRailStationIdx != null) {
       const s = state.railCompiledStations[state.selectedRailStationIdx];
       if (!s) return;
+      const rawStn = state.rawRailStations[s.idx];
       const servingLines = s.lines.map((lid) => state.railCompiledById.get(lid)).filter(Boolean);
-      const nearbyIds = new Set();
-      servingLines.forEach((ll) => (ll.nearAtts || []).forEach((id) => nearbyIds.add(id)));
-      const nearbyAtts = Array.from(nearbyIds).map((id) => attById.get(id)).filter(Boolean).slice(0, 10);
+      let nearbyAtts = [];
+      if (rawStn) {
+        const sLon = rawStn[1], sLat = rawStn[2];
+        const scored = [];
+        const all = allAttractions();
+        for (let i = 0; i < all.length; i++) {
+          const a = all[i];
+          if (typeof a.lat !== "number" || typeof a.lon !== "number") continue;
+          if (Math.abs(a.lat - sLat) > 0.05 || Math.abs(a.lon - sLon) > 0.06) continue;
+          const dKm = haversineKm(sLon, sLat, a.lon, a.lat);
+          if (dKm <= 4.0) scored.push({ dKm, att: a });
+        }
+        scored.sort((a, b) => a.dKm - b.dKm);
+        nearbyAtts = scored.slice(0, 10);
+      }
 
       el.drawerKicker.textContent = t("rail.stationKicker");
       el.drawerTitle.textContent = `🚉 ${s.name}`;
@@ -5047,7 +5149,12 @@
           <div class="drawer-section-bar" style="margin-top:6px;">
             <h3>${escapeHtml(t("rail.stationNearbyHeading", { n: nearbyAtts.length }))}</h3>
           </div>
-          ${nearbyAtts.map((a) => buildCardHtml(a, true)).join("")}
+          ${nearbyAtts.map((entry) => {
+            const distTxt = entry.dKm < 1
+              ? `${Math.max(50, Math.round(entry.dKm * 1000))}m`
+              : `${entry.dKm.toFixed(1)} km`;
+            return `<div class="rail-near-dist-wrap"><div class="rail-near-dist-badge">📍 ~${distTxt}</div>${buildCardHtml(entry.att, true)}</div>`;
+          }).join("")}
         ` : ""}
       `;
 
@@ -6217,8 +6324,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797610469").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797610469").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797610937").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797610937").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

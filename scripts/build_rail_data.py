@@ -459,13 +459,16 @@ def main() -> None:
     attractions = json.loads((DATA_DIR / "attractions.json").read_text(encoding="utf-8"))
     att_pts = []
     for a in attractions:
-        mc = str(a.get("municipalityCode", ""))
-        if mc in muni_centroids:
-            lon, lat, _ = muni_centroids[mc]
-            att_pts.append((a["id"], lon, lat))
+        if isinstance(a.get("lat"), (int, float)) and isinstance(a.get("lon"), (int, float)):
+            att_pts.append((a["id"], float(a["lon"]), float(a["lat"])))
+        else:
+            mc = str(a.get("municipalityCode", ""))
+            if mc in muni_centroids:
+                lon, lat, _ = muni_centroids[mc]
+                att_pts.append((a["id"], lon, lat))
 
-    # ~0.075 deg ≈ 7-8 km radius
-    r_sq = 0.075 * 0.075
+    # ~4.5 km exact GPS proximity from any station on the line
+    r_sq = 0.048 * 0.048
     for line in lines_out:
         b = line["bbox"]
         # Quick bbox filter against attractions

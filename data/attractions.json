@@ -22,7 +22,9 @@
       "/assets/images/sapporo-odori-park_1.jpg",
       "/assets/images/sapporo-odori-park_2.jpg",
       "/assets/images/sapporo-odori-park_3.jpg"
-    ]
+    ],
+    "lat": 43.05972,
+    "lon": 141.34639
   },
   {
     "id": "sapporo-clock-tower",
@@ -47,7 +49,9 @@
       "/assets/images/sapporo-clock-tower_1.jpg",
       "/assets/images/sapporo-clock-tower_2.jpg",
       "/assets/images/sapporo-clock-tower_3.jpg"
-    ]
+    ],
+    "lat": 43.0625,
+    "lon": 141.35361
   },
   {
     "id": "hakodate-mountain",
@@ -72,7 +76,9 @@
       "/assets/images/hakodate-mountain_1.jpg",
       "/assets/images/hakodate-mountain_2.jpg",
       "/assets/images/hakodate-mountain_3.jpg"
-    ]
+    ],
+    "lat": 41.75917,
+    "lon": 140.70444
   },
   {
     "id": "hakodate-goryokaku",
@@ -97,7 +103,9 @@
       "/assets/images/hakodate-goryokaku_1.jpg",
       "/assets/images/hakodate-goryokaku_2.jpg",
       "/assets/images/hakodate-goryokaku_3.jpg"
-    ]
+    ],
+    "lat": 41.7969,
+    "lon": 140.75696
   },
   {
     "id": "otaru-canal",
@@ -122,7 +130,9 @@
       "/assets/images/otaru-canal_1.jpg",
       "/assets/images/otaru-canal_2.jpg",
       "/assets/images/otaru-canal_3.jpg"
-    ]
+    ],
+    "lat": 43.2,
+    "lon": 141.0
   },
   {
     "id": "biei-blue-pond",
@@ -147,7 +157,9 @@
       "/assets/images/biei-blue-pond_1.jpg",
       "/assets/images/biei-blue-pond_2.jpg",
       "/assets/images/biei-blue-pond_3.jpg"
-    ]
+    ],
+    "lat": 43.49358,
+    "lon": 142.61403
   },
   {
     "id": "furano-lavender",
@@ -172,7 +184,9 @@
       "/assets/images/furano-lavender_1.jpg",
       "/assets/images/furano-lavender_2.jpg",
       "/assets/images/furano-lavender_3.jpg"
-    ]
+    ],
+    "lat": 43.35,
+    "lon": 142.38333
   },
   {
     "id": "asahiyama-zoo",
@@ -197,7 +211,9 @@
       "/assets/images/asahiyama-zoo_1.jpg",
       "/assets/images/asahiyama-zoo_2.jpg",
       "/assets/images/asahiyama-zoo_3.jpg"
-    ]
+    ],
+    "lat": 43.76803,
+    "lon": 142.47978
   },
   {
     "id": "noboribetsu-jigokudani",
@@ -222,7 +238,9 @@
       "/assets/images/noboribetsu-jigokudani_1.jpg",
       "/assets/images/noboribetsu-jigokudani_2.jpg",
       "/assets/images/noboribetsu-jigokudani_3.jpg"
-    ]
+    ],
+    "lat": 42.41275,
+    "lon": 141.10658
   },
   {
     "id": "lake-toya",
@@ -247,7 +265,9 @@
       "/assets/images/lake-toya_1.jpg",
       "/assets/images/lake-toya_2.jpg",
       "/assets/images/lake-toya_3.jpg"
-    ]
+    ],
+    "lat": 42.54389,
+    "lon": 140.83917
   },
   {
     "id": "kushiro-marsh",
@@ -272,7 +292,9 @@
       "/assets/images/kushiro-marsh_1.jpg",
       "/assets/images/kushiro-marsh_2.jpg",
       "/assets/images/kushiro-marsh_3.jpg"
-    ]
+    ],
+    "lat": 42.98489,
+    "lon": 144.38172
   },
   {
     "id": "shiretoko-five-lakes",
@@ -297,7 +319,9 @@
       "/assets/images/shiretoko-five-lakes_1.jpg",
       "/assets/images/shiretoko-five-lakes_2.jpg",
       "/assets/images/shiretoko-five-lakes_3.jpg"
-    ]
+    ],
+    "lat": 44.12556,
+    "lon": 145.08111
   },
   {
     "id": "shiroi-koibito-park",
@@ -322,7 +346,9 @@
       "/assets/images/shiroi-koibito-park_1.jpg",
       "/assets/images/shiroi-koibito-park_2.jpg",
       "/assets/images/shiroi-koibito-park_3.jpg"
-    ]
+    ],
+    "lat": 43.08861,
+    "lon": 141.27167
   },
   {
     "id": "hirosaki-castle",
@@ -347,7 +373,9 @@
       "/assets/images/hirosaki-castle_1.jpg",
       "/assets/images/hirosaki-castle_2.jpg",
       "/assets/images/hirosaki-castle_3.jpg"
-    ]
+    ],
+    "lat": 40.60311,
+    "lon": 140.46383
   },
   {
     "id": "oirase-gorge",
@@ -372,7 +400,9 @@
       "/assets/images/oirase-gorge_1.jpg",
       "/assets/images/oirase-gorge_2.jpg",
       "/assets/images/oirase-gorge_3.jpg"
-    ]
+    ],
+    "lat": 40.52528,
+    "lon": 140.9745
   },
   {
     "id": "aomori-nebuta-warasse",
@@ -397,7 +427,9 @@
       "/assets/images/aomori-nebuta-warasse_1.jpg",
       "/assets/images/aomori-nebuta-warasse_2.jpg",
       "/assets/images/aomori-nebuta-warasse_3.jpg"
-    ]
+    ],
+    "lat": 40.84472,
+    "lon": 140.71639
   },
   {
     "id": "osorezan-bodaiji",
@@ -422,7 +454,9 @@
       "/assets/images/osorezan-bodaiji_1.jpg",
       "/assets/images/osorezan-bodaiji_2.jpg",
       "/assets/images/osorezan-bodaiji_3.jpg"
-    ]
+    ],
+    "lat": 41.279,
+    "lon": 141.12
   },
   {
     "id": "chusonji-temple",
@@ -447,7 +481,9 @@
       "/assets/images/chusonji-temple_1.jpg",
       "/assets/images/chusonji-temple_2.jpg",
       "/assets/images/chusonji-temple_3.jpg"
-    ]
+    ],
+    "lat": 39.00136,
+    "lon": 141.09989
   },
   {
     "id": "morioka-castle-park",
@@ -472,7 +508,9 @@
       "/assets/images/morioka-castle-park_1.jpg",
       "/assets/images/morioka-castle-park_2.jpg",
       "/assets/images/morioka-castle-park_3.jpg"
-    ]
+    ],
+    "lat": 39.69995,
+    "lon": 141.15011
   },
   {
     "id": "jodogahama-beach",
@@ -497,7 +535,9 @@
       "/assets/images/jodogahama-beach_1.jpg",
       "/assets/images/jodogahama-beach_2.jpg",
       "/assets/images/jodogahama-beach_3.jpg"
-    ]
+    ],
+    "lat": 39.65056,
+    "lon": 141.98111
   },
   {
     "id": "hanamaki-onsen",
@@ -522,7 +562,9 @@
       "/assets/images/hanamaki-onsen_1.jpg",
       "/assets/images/hanamaki-onsen_2.jpg",
       "/assets/images/hanamaki-onsen_3.jpg"
-    ]
+    ],
+    "lat": 39.38861,
+    "lon": 141.11692
   },
   {
     "id": "matsushima-bay",
@@ -547,7 +589,9 @@
       "/assets/images/matsushima-bay_1.jpg",
       "/assets/images/matsushima-bay_2.jpg",
       "/assets/images/matsushima-bay_3.jpg"
-    ]
+    ],
+    "lat": 38.3556,
+    "lon": 141.0764
   },
   {
     "id": "sendai-castle",
@@ -572,7 +616,9 @@
       "/assets/images/sendai-castle_1.jpg",
       "/assets/images/sendai-castle_2.jpg",
       "/assets/images/sendai-castle_3.jpg"
-    ]
+    ],
+    "lat": 38.25248,
+    "lon": 140.85616
   },
   {
     "id": "zao-fox-village-okama",
@@ -597,7 +643,9 @@
       "/assets/images/zao-fox-village-okama_1.jpg",
       "/assets/images/zao-fox-village-okama_2.jpg",
       "/assets/images/zao-fox-village-okama_3.jpg"
-    ]
+    ],
+    "lat": 38.141,
+    "lon": 140.443
   },
   {
     "id": "shiroishi-fox-village",
@@ -622,7 +670,9 @@
       "/assets/images/shiroishi-fox-village_1.jpg",
       "/assets/images/shiroishi-fox-village_2.jpg",
       "/assets/images/shiroishi-fox-village_3.jpg"
-    ]
+    ],
+    "lat": 38.04083,
+    "lon": 140.53025
   },
   {
     "id": "kakunodate-samurai",
@@ -647,7 +697,9 @@
       "/assets/images/kakunodate-samurai_1.jpg",
       "/assets/images/kakunodate-samurai_2.jpg",
       "/assets/images/kakunodate-samurai_3.jpg"
-    ]
+    ],
+    "lat": 39.60051,
+    "lon": 140.56143
   },
   {
     "id": "akita-senshu-park",
@@ -672,7 +724,9 @@
       "/assets/images/akita-senshu-park_1.jpg",
       "/assets/images/akita-senshu-park_2.jpg",
       "/assets/images/akita-senshu-park_3.jpg"
-    ]
+    ],
+    "lat": 39.72348,
+    "lon": 140.12324
   },
   {
     "id": "oga-peninsula-namahage",
@@ -697,7 +751,9 @@
       "/assets/images/oga-peninsula-namahage_1.jpg",
       "/assets/images/oga-peninsula-namahage_2.jpg",
       "/assets/images/oga-peninsula-namahage_3.jpg"
-    ]
+    ],
+    "lat": 40.00667,
+    "lon": 139.70083
   },
   {
     "id": "yokote-kamakura",
@@ -722,7 +778,9 @@
       "/assets/images/yokote-kamakura_1.jpg",
       "/assets/images/yokote-kamakura_2.jpg",
       "/assets/images/yokote-kamakura_3.jpg"
-    ]
+    ],
+    "lat": 39.31372,
+    "lon": 140.56661
   },
   {
     "id": "ginzan-onsen",
@@ -747,7 +805,9 @@
       "/assets/images/ginzan-onsen_1.jpg",
       "/assets/images/ginzan-onsen_2.jpg",
       "/assets/images/ginzan-onsen_3.jpg"
-    ]
+    ],
+    "lat": 38.5697,
+    "lon": 140.5311
   },
   {
     "id": "yamadera-temple",
@@ -772,7 +832,9 @@
       "/assets/images/yamadera-temple_1.jpg",
       "/assets/images/yamadera-temple_2.jpg",
       "/assets/images/yamadera-temple_3.jpg"
-    ]
+    ],
+    "lat": 38.141,
+    "lon": 140.443
   },
   {
     "id": "dewa-sanzan-haguro",
@@ -797,7 +859,9 @@
       "/assets/images/dewa-sanzan-haguro_1.jpg",
       "/assets/images/dewa-sanzan-haguro_2.jpg",
       "/assets/images/dewa-sanzan-haguro_3.jpg"
-    ]
+    ],
+    "lat": 38.7272,
+    "lon": 139.8267
   },
   {
     "id": "yonezawa-uesugi-shrine",
@@ -822,7 +886,9 @@
       "/assets/images/yonezawa-uesugi-shrine_1.jpg",
       "/assets/images/yonezawa-uesugi-shrine_2.jpg",
       "/assets/images/yonezawa-uesugi-shrine_3.jpg"
-    ]
+    ],
+    "lat": 37.9222,
+    "lon": 140.1167
   },
   {
     "id": "tsuruga-castle",
@@ -847,7 +913,9 @@
       "/assets/images/tsuruga-castle_1.jpg",
       "/assets/images/tsuruga-castle_2.jpg",
       "/assets/images/tsuruga-castle_3.jpg"
-    ]
+    ],
+    "lat": 37.48778,
+    "lon": 139.92972
   },
   {
     "id": "goshikinuma-ponds",
@@ -872,7 +940,9 @@
       "/assets/images/goshikinuma-ponds_1.jpg",
       "/assets/images/goshikinuma-ponds_2.jpg",
       "/assets/images/goshikinuma-ponds_3.jpg"
-    ]
+    ],
+    "lat": 37.6518,
+    "lon": 140.0803
   },
   {
     "id": "ouchijuku-village",
@@ -897,7 +967,9 @@
       "/assets/images/ouchijuku-village_1.jpg",
       "/assets/images/ouchijuku-village_2.jpg",
       "/assets/images/ouchijuku-village_3.jpg"
-    ]
+    ],
+    "lat": 37.33417,
+    "lon": 139.86078
   },
   {
     "id": "iwaki-aquamarine-hawaiians",
@@ -922,7 +994,9 @@
       "/assets/images/iwaki-aquamarine-hawaiians_1.jpg",
       "/assets/images/iwaki-aquamarine-hawaiians_2.jpg",
       "/assets/images/iwaki-aquamarine-hawaiians_3.jpg"
-    ]
+    ],
+    "lat": 36.94275,
+    "lon": 140.9015
   },
   {
     "id": "hitachi-seaside-park",
@@ -947,7 +1021,9 @@
       "/assets/images/hitachi-seaside-park_1.jpg",
       "/assets/images/hitachi-seaside-park_2.jpg",
       "/assets/images/hitachi-seaside-park_3.jpg"
-    ]
+    ],
+    "lat": 36.40056,
+    "lon": 140.59139
   },
   {
     "id": "mito-kairakuen",
@@ -972,7 +1048,9 @@
       "/assets/images/mito-kairakuen_1.jpg",
       "/assets/images/mito-kairakuen_2.jpg",
       "/assets/images/mito-kairakuen_3.jpg"
-    ]
+    ],
+    "lat": 36.37306,
+    "lon": 140.45621
   },
   {
     "id": "oarai-isosaki-shrine",
@@ -997,7 +1075,9 @@
       "/assets/images/oarai-isosaki-shrine_1.jpg",
       "/assets/images/oarai-isosaki-shrine_2.jpg",
       "/assets/images/oarai-isosaki-shrine_3.jpg"
-    ]
+    ],
+    "lat": 36.31333,
+    "lon": 140.57486
   },
   {
     "id": "fukuroda-falls",
@@ -1022,7 +1102,9 @@
       "/assets/images/fukuroda-falls_1.jpg",
       "/assets/images/fukuroda-falls_2.jpg",
       "/assets/images/fukuroda-falls_3.jpg"
-    ]
+    ],
+    "lat": 36.76419,
+    "lon": 140.40736
   },
   {
     "id": "nikko-toshogu",
@@ -1047,7 +1129,9 @@
       "/assets/images/nikko-toshogu_1.jpg",
       "/assets/images/nikko-toshogu_2.jpg",
       "/assets/images/nikko-toshogu_3.jpg"
-    ]
+    ],
+    "lat": 36.75806,
+    "lon": 139.59894
   },
   {
     "id": "ashikaga-flower-park",
@@ -1072,7 +1156,9 @@
       "/assets/images/ashikaga-flower-park_1.jpg",
       "/assets/images/ashikaga-flower-park_2.jpg",
       "/assets/images/ashikaga-flower-park_3.jpg"
-    ]
+    ],
+    "lat": 36.315,
+    "lon": 139.52203
   },
   {
     "id": "nasu-highlands",
@@ -1097,7 +1183,9 @@
       "/assets/images/nasu-highlands_1.jpg",
       "/assets/images/nasu-highlands_2.jpg",
       "/assets/images/nasu-highlands_3.jpg"
-    ]
+    ],
+    "lat": 37.15,
+    "lon": 139.95
   },
   {
     "id": "utsunomiya-oya-museum",
@@ -1122,7 +1210,9 @@
       "/assets/images/utsunomiya-oya-museum_1.jpg",
       "/assets/images/utsunomiya-oya-museum_2.jpg",
       "/assets/images/utsunomiya-oya-museum_3.jpg"
-    ]
+    ],
+    "lat": 36.6,
+    "lon": 139.82475
   },
   {
     "id": "kusatsu-onsen",
@@ -1147,7 +1237,9 @@
       "/assets/images/kusatsu-onsen_1.jpg",
       "/assets/images/kusatsu-onsen_2.jpg",
       "/assets/images/kusatsu-onsen_3.jpg"
-    ]
+    ],
+    "lat": 36.62281,
+    "lon": 138.59664
   },
   {
     "id": "tomioka-silk-mill",
@@ -1172,7 +1264,9 @@
       "/assets/images/tomioka-silk-mill_1.jpg",
       "/assets/images/tomioka-silk-mill_2.jpg",
       "/assets/images/tomioka-silk-mill_3.jpg"
-    ]
+    ],
+    "lat": 36.25528,
+    "lon": 138.88778
   },
   {
     "id": "ikaho-onsen",
@@ -1197,7 +1291,9 @@
       "/assets/images/ikaho-onsen_1.jpg",
       "/assets/images/ikaho-onsen_2.jpg",
       "/assets/images/ikaho-onsen_3.jpg"
-    ]
+    ],
+    "lat": 36.4975,
+    "lon": 138.91778
   },
   {
     "id": "minakami-tanigawadake",
@@ -1222,7 +1318,9 @@
       "/assets/images/minakami-tanigawadake_1.jpg",
       "/assets/images/minakami-tanigawadake_2.jpg",
       "/assets/images/minakami-tanigawadake_3.jpg"
-    ]
+    ],
+    "lat": 36.67856,
+    "lon": 138.99914
   },
   {
     "id": "kawagoe-koedo",
@@ -1247,7 +1345,9 @@
       "/assets/images/kawagoe-koedo_1.jpg",
       "/assets/images/kawagoe-koedo_2.jpg",
       "/assets/images/kawagoe-koedo_3.jpg"
-    ]
+    ],
+    "lat": 35.92514,
+    "lon": 139.48578
   },
   {
     "id": "chichibu-hitsujiyama",
@@ -1272,7 +1372,9 @@
       "/assets/images/chichibu-hitsujiyama_1.jpg",
       "/assets/images/chichibu-hitsujiyama_2.jpg",
       "/assets/images/chichibu-hitsujiyama_3.jpg"
-    ]
+    ],
+    "lat": 35.99178,
+    "lon": 139.08547
   },
   {
     "id": "nagatoro-gorge",
@@ -1297,7 +1399,9 @@
       "/assets/images/nagatoro-gorge_1.jpg",
       "/assets/images/nagatoro-gorge_2.jpg",
       "/assets/images/nagatoro-gorge_3.jpg"
-    ]
+    ],
+    "lat": 36.09178,
+    "lon": 139.117
   },
   {
     "id": "omiya-railway-museum",
@@ -1322,7 +1426,9 @@
       "/assets/images/omiya-railway-museum_1.jpg",
       "/assets/images/omiya-railway-museum_2.jpg",
       "/assets/images/omiya-railway-museum_3.jpg"
-    ]
+    ],
+    "lat": 35.9206,
+    "lon": 139.6183
   },
   {
     "id": "tokyo-disney-resort",
@@ -1347,7 +1453,9 @@
       "/assets/images/tokyo-disney-resort_1.jpg",
       "/assets/images/tokyo-disney-resort_2.jpg",
       "/assets/images/tokyo-disney-resort_3.jpg"
-    ]
+    ],
+    "lat": 35.63278,
+    "lon": 139.88056
   },
   {
     "id": "naritasan-shinshoji",
@@ -1372,7 +1480,9 @@
       "/assets/images/naritasan-shinshoji_1.jpg",
       "/assets/images/naritasan-shinshoji_2.jpg",
       "/assets/images/naritasan-shinshoji_3.jpg"
-    ]
+    ],
+    "lat": 35.7767,
+    "lon": 140.3183
   },
   {
     "id": "kamogawa-seaworld",
@@ -1397,7 +1507,9 @@
       "/assets/images/kamogawa-seaworld_1.jpg",
       "/assets/images/kamogawa-seaworld_2.jpg",
       "/assets/images/kamogawa-seaworld_3.jpg"
-    ]
+    ],
+    "lat": 35.11614,
+    "lon": 140.12058
   },
   {
     "id": "nokogiriyama-nihonji",
@@ -1422,7 +1534,9 @@
       "/assets/images/nokogiriyama-nihonji_1.jpg",
       "/assets/images/nokogiriyama-nihonji_2.jpg",
       "/assets/images/nokogiriyama-nihonji_3.jpg"
-    ]
+    ],
+    "lat": 35.16028,
+    "lon": 139.84056
   },
   {
     "id": "tokyo-sensoji",
@@ -1447,7 +1561,9 @@
       "/assets/images/tokyo-sensoji_1.jpg",
       "/assets/images/tokyo-sensoji_2.jpg",
       "/assets/images/tokyo-sensoji_3.jpg"
-    ]
+    ],
+    "lat": 35.71472,
+    "lon": 139.79675
   },
   {
     "id": "tokyo-ueno-park",
@@ -1472,7 +1588,9 @@
       "/assets/images/tokyo-ueno-park_1.jpg",
       "/assets/images/tokyo-ueno-park_2.jpg",
       "/assets/images/tokyo-ueno-park_3.jpg"
-    ]
+    ],
+    "lat": 35.71222,
+    "lon": 139.77111
   },
   {
     "id": "tokyo-shibuya-crossing",
@@ -1497,7 +1615,9 @@
       "/assets/images/tokyo-shibuya-crossing_1.jpg",
       "/assets/images/tokyo-shibuya-crossing_2.jpg",
       "/assets/images/tokyo-shibuya-crossing_3.jpg"
-    ]
+    ],
+    "lat": 35.6595,
+    "lon": 139.70055
   },
   {
     "id": "tokyo-meiji-jingu",
@@ -1522,7 +1642,9 @@
       "/assets/images/tokyo-meiji-jingu_1.jpg",
       "/assets/images/tokyo-meiji-jingu_2.jpg",
       "/assets/images/tokyo-meiji-jingu_3.jpg"
-    ]
+    ],
+    "lat": 35.67611,
+    "lon": 139.69917
   },
   {
     "id": "tokyo-tower",
@@ -1547,7 +1669,9 @@
       "/assets/images/tokyo-tower_1.jpg",
       "/assets/images/tokyo-tower_2.jpg",
       "/assets/images/tokyo-tower_3.jpg"
-    ]
+    ],
+    "lat": 35.65861,
+    "lon": 139.74556
   },
   {
     "id": "tokyo-shinjuku-gyoen",
@@ -1572,7 +1696,9 @@
       "/assets/images/tokyo-shinjuku-gyoen_1.jpg",
       "/assets/images/tokyo-shinjuku-gyoen_2.jpg",
       "/assets/images/tokyo-shinjuku-gyoen_3.jpg"
-    ]
+    ],
+    "lat": 35.68528,
+    "lon": 139.70972
   },
   {
     "id": "tokyo-imperial-palace",
@@ -1597,7 +1723,9 @@
       "/assets/images/tokyo-imperial-palace_1.jpg",
       "/assets/images/tokyo-imperial-palace_2.jpg",
       "/assets/images/tokyo-imperial-palace_3.jpg"
-    ]
+    ],
+    "lat": 35.68111,
+    "lon": 139.76667
   },
   {
     "id": "tokyo-skytree",
@@ -1622,7 +1750,9 @@
       "/assets/images/tokyo-skytree_1.jpg",
       "/assets/images/tokyo-skytree_2.jpg",
       "/assets/images/tokyo-skytree_3.jpg"
-    ]
+    ],
+    "lat": 35.71014,
+    "lon": 139.81083
   },
   {
     "id": "tokyo-ginza-tsukiji",
@@ -1647,7 +1777,9 @@
       "/assets/images/tokyo-ginza-tsukiji_1.jpg",
       "/assets/images/tokyo-ginza-tsukiji_2.jpg",
       "/assets/images/tokyo-ginza-tsukiji_3.jpg"
-    ]
+    ],
+    "lat": 35.66139,
+    "lon": 139.76972
   },
   {
     "id": "tokyo-odaiba-toyosu",
@@ -1672,7 +1804,9 @@
       "/assets/images/tokyo-odaiba-toyosu_1.jpg",
       "/assets/images/tokyo-odaiba-toyosu_2.jpg",
       "/assets/images/tokyo-odaiba-toyosu_3.jpg"
-    ]
+    ],
+    "lat": 35.62668,
+    "lon": 139.7743
   },
   {
     "id": "tokyo-mount-takao",
@@ -1697,7 +1831,9 @@
       "/assets/images/tokyo-mount-takao_1.jpg",
       "/assets/images/tokyo-mount-takao_2.jpg",
       "/assets/images/tokyo-mount-takao_3.jpg"
-    ]
+    ],
+    "lat": 35.62528,
+    "lon": 139.24361
   },
   {
     "id": "tokyo-mitaka-ghibli",
@@ -1722,7 +1858,9 @@
       "/assets/images/tokyo-mitaka-ghibli_1.jpg",
       "/assets/images/tokyo-mitaka-ghibli_2.jpg",
       "/assets/images/tokyo-mitaka-ghibli_3.jpg"
-    ]
+    ],
+    "lat": 35.70306,
+    "lon": 139.52917
   },
   {
     "id": "tokyo-gotokuji-shimokitazawa",
@@ -1747,7 +1885,9 @@
       "/assets/images/tokyo-gotokuji-shimokitazawa_1.jpg",
       "/assets/images/tokyo-gotokuji-shimokitazawa_2.jpg",
       "/assets/images/tokyo-gotokuji-shimokitazawa_3.jpg"
-    ]
+    ],
+    "lat": 35.64647,
+    "lon": 139.65322
   },
   {
     "id": "kamakura-daibutsu",
@@ -1772,7 +1912,9 @@
       "/assets/images/kamakura-daibutsu_1.jpg",
       "/assets/images/kamakura-daibutsu_2.jpg",
       "/assets/images/kamakura-daibutsu_3.jpg"
-    ]
+    ],
+    "lat": 35.31672,
+    "lon": 139.53615
   },
   {
     "id": "hakone-ashinoko",
@@ -1797,7 +1939,9 @@
       "/assets/images/hakone-ashinoko_1.jpg",
       "/assets/images/hakone-ashinoko_2.jpg",
       "/assets/images/hakone-ashinoko_3.jpg"
-    ]
+    ],
+    "lat": 35.23236,
+    "lon": 139.10694
   },
   {
     "id": "yokohama-minatomirai",
@@ -1822,7 +1966,9 @@
       "/assets/images/yokohama-minatomirai_1.jpg",
       "/assets/images/yokohama-minatomirai_2.jpg",
       "/assets/images/yokohama-minatomirai_3.jpg"
-    ]
+    ],
+    "lat": 35.458,
+    "lon": 139.632
   },
   {
     "id": "enoshima-island",
@@ -1847,7 +1993,9 @@
       "/assets/images/enoshima-island_1.jpg",
       "/assets/images/enoshima-island_2.jpg",
       "/assets/images/enoshima-island_3.jpg"
-    ]
+    ],
+    "lat": 35.29972,
+    "lon": 139.47833
   },
   {
     "id": "yokohama-chinatown",
@@ -1872,7 +2020,9 @@
       "/assets/images/yokohama-chinatown_1.jpg",
       "/assets/images/yokohama-chinatown_2.jpg",
       "/assets/images/yokohama-chinatown_3.jpg"
-    ]
+    ],
+    "lat": 35.4427,
+    "lon": 139.6459
   },
   {
     "id": "odawara-castle",
@@ -1897,7 +2047,9 @@
       "/assets/images/odawara-castle_1.jpg",
       "/assets/images/odawara-castle_2.jpg",
       "/assets/images/odawara-castle_3.jpg"
-    ]
+    ],
+    "lat": 35.25083,
+    "lon": 139.15361
   },
   {
     "id": "sado-island-tarai",
@@ -1922,7 +2074,9 @@
       "/assets/images/sado-island-tarai_1.jpg",
       "/assets/images/sado-island-tarai_2.jpg",
       "/assets/images/sado-island-tarai_3.jpg"
-    ]
+    ],
+    "lat": 38.0444,
+    "lon": 138.3897
   },
   {
     "id": "niigata-bandai-ponshukan",
@@ -1947,7 +2101,9 @@
       "/assets/images/niigata-bandai-ponshukan_1.jpg",
       "/assets/images/niigata-bandai-ponshukan_2.jpg",
       "/assets/images/niigata-bandai-ponshukan_3.jpg"
-    ]
+    ],
+    "lat": 37.92247,
+    "lon": 139.04325
   },
   {
     "id": "echigo-yuzawa-snow",
@@ -1972,7 +2128,9 @@
       "/assets/images/echigo-yuzawa-snow_1.jpg",
       "/assets/images/echigo-yuzawa-snow_2.jpg",
       "/assets/images/echigo-yuzawa-snow_3.jpg"
-    ]
+    ],
+    "lat": 36.95089,
+    "lon": 138.79953
   },
   {
     "id": "kiyotsu-gorge-tunnel",
@@ -1997,7 +2155,9 @@
       "/assets/images/kiyotsu-gorge-tunnel_1.jpg",
       "/assets/images/kiyotsu-gorge-tunnel_2.jpg",
       "/assets/images/kiyotsu-gorge-tunnel_3.jpg"
-    ]
+    ],
+    "lat": 37.12753,
+    "lon": 138.75572
   },
   {
     "id": "tateyama-kurobe",
@@ -2022,7 +2182,9 @@
       "/assets/images/tateyama-kurobe_1.jpg",
       "/assets/images/tateyama-kurobe_2.jpg",
       "/assets/images/tateyama-kurobe_3.jpg"
-    ]
+    ],
+    "lat": 36.57583,
+    "lon": 137.61972
   },
   {
     "id": "toyama-kansui-park",
@@ -2047,7 +2209,9 @@
       "/assets/images/toyama-kansui-park_1.jpg",
       "/assets/images/toyama-kansui-park_2.jpg",
       "/assets/images/toyama-kansui-park_3.jpg"
-    ]
+    ],
+    "lat": 36.69592,
+    "lon": 137.21369
   },
   {
     "id": "gokayama-ainokura",
@@ -2072,7 +2236,9 @@
       "/assets/images/gokayama-ainokura_1.jpg",
       "/assets/images/gokayama-ainokura_2.jpg",
       "/assets/images/gokayama-ainokura_3.jpg"
-    ]
+    ],
+    "lat": 36.2569,
+    "lon": 136.9064
   },
   {
     "id": "kurobe-gorge-railway",
@@ -2097,7 +2263,9 @@
       "/assets/images/kurobe-gorge-railway_1.jpg",
       "/assets/images/kurobe-gorge-railway_2.jpg",
       "/assets/images/kurobe-gorge-railway_3.jpg"
-    ]
+    ],
+    "lat": 36.87144,
+    "lon": 137.44775
   },
   {
     "id": "kanazawa-kenrokuen",
@@ -2122,7 +2290,9 @@
       "/assets/images/kanazawa-kenrokuen_1.jpg",
       "/assets/images/kanazawa-kenrokuen_2.jpg",
       "/assets/images/kanazawa-kenrokuen_3.jpg"
-    ]
+    ],
+    "lat": 36.57245,
+    "lon": 136.66716
   },
   {
     "id": "wajima-shiroyone-senmaida",
@@ -2147,7 +2317,9 @@
       "/assets/images/wajima-shiroyone-senmaida_1.jpg",
       "/assets/images/wajima-shiroyone-senmaida_2.jpg",
       "/assets/images/wajima-shiroyone-senmaida_3.jpg"
-    ]
+    ],
+    "lat": 37.42544,
+    "lon": 136.99978
   },
   {
     "id": "kaga-onsen-yamashiro",
@@ -2172,7 +2344,9 @@
       "/assets/images/kaga-onsen-yamashiro_1.jpg",
       "/assets/images/kaga-onsen-yamashiro_2.jpg",
       "/assets/images/kaga-onsen-yamashiro_3.jpg"
-    ]
+    ],
+    "lat": 36.30278,
+    "lon": 136.31503
   },
   {
     "id": "wakura-onsen-notojima",
@@ -2197,7 +2371,9 @@
       "/assets/images/wakura-onsen-notojima_1.jpg",
       "/assets/images/wakura-onsen-notojima_2.jpg",
       "/assets/images/wakura-onsen-notojima_3.jpg"
-    ]
+    ],
+    "lat": 37.125,
+    "lon": 136.99639
   },
   {
     "id": "tojinbo-cliffs",
@@ -2222,7 +2398,9 @@
       "/assets/images/tojinbo-cliffs_1.jpg",
       "/assets/images/tojinbo-cliffs_2.jpg",
       "/assets/images/tojinbo-cliffs_3.jpg"
-    ]
+    ],
+    "lat": 36.23778,
+    "lon": 136.12528
   },
   {
     "id": "fukui-dinosaur-museum",
@@ -2247,7 +2425,9 @@
       "/assets/images/fukui-dinosaur-museum_1.jpg",
       "/assets/images/fukui-dinosaur-museum_2.jpg",
       "/assets/images/fukui-dinosaur-museum_3.jpg"
-    ]
+    ],
+    "lat": 36.08306,
+    "lon": 136.50667
   },
   {
     "id": "eiheiji-temple",
@@ -2272,7 +2452,9 @@
       "/assets/images/eiheiji-temple_1.jpg",
       "/assets/images/eiheiji-temple_2.jpg",
       "/assets/images/eiheiji-temple_3.jpg"
-    ]
+    ],
+    "lat": 36.05306,
+    "lon": 136.35556
   },
   {
     "id": "tsuruga-kehi-jingu",
@@ -2297,7 +2479,9 @@
       "/assets/images/tsuruga-kehi-jingu_1.jpg",
       "/assets/images/tsuruga-kehi-jingu_2.jpg",
       "/assets/images/tsuruga-kehi-jingu_3.jpg"
-    ]
+    ],
+    "lat": 35.64519,
+    "lon": 136.0555
   },
   {
     "id": "kawaguchiko-mt-fuji",
@@ -2322,7 +2506,9 @@
       "/assets/images/kawaguchiko-mt-fuji_1.jpg",
       "/assets/images/kawaguchiko-mt-fuji_2.jpg",
       "/assets/images/kawaguchiko-mt-fuji_3.jpg"
-    ]
+    ],
+    "lat": 35.51778,
+    "lon": 138.75611
   },
   {
     "id": "arakurayama-pagoda",
@@ -2347,7 +2533,9 @@
       "/assets/images/arakurayama-pagoda_1.jpg",
       "/assets/images/arakurayama-pagoda_2.jpg",
       "/assets/images/arakurayama-pagoda_3.jpg"
-    ]
+    ],
+    "lat": 35.50119,
+    "lon": 138.80139
   },
   {
     "id": "kofu-shosenkyo",
@@ -2372,7 +2560,9 @@
       "/assets/images/kofu-shosenkyo_1.jpg",
       "/assets/images/kofu-shosenkyo_2.jpg",
       "/assets/images/kofu-shosenkyo_3.jpg"
-    ]
+    ],
+    "lat": 35.745,
+    "lon": 138.56639
   },
   {
     "id": "oshino-hakkai",
@@ -2397,7 +2587,9 @@
       "/assets/images/oshino-hakkai_1.jpg",
       "/assets/images/oshino-hakkai_2.jpg",
       "/assets/images/oshino-hakkai_3.jpg"
-    ]
+    ],
+    "lat": 35.45944,
+    "lon": 138.83167
   },
   {
     "id": "matsumoto-castle",
@@ -2422,7 +2614,9 @@
       "/assets/images/matsumoto-castle_1.jpg",
       "/assets/images/matsumoto-castle_2.jpg",
       "/assets/images/matsumoto-castle_3.jpg"
-    ]
+    ],
+    "lat": 36.2391,
+    "lon": 137.96912
   },
   {
     "id": "karuizawa-resort",
@@ -2447,7 +2641,9 @@
       "/assets/images/karuizawa-resort_1.jpg",
       "/assets/images/karuizawa-resort_2.jpg",
       "/assets/images/karuizawa-resort_3.jpg"
-    ]
+    ],
+    "lat": 36.35167,
+    "lon": 138.62694
   },
   {
     "id": "nagano-zenkoji",
@@ -2472,7 +2668,9 @@
       "/assets/images/nagano-zenkoji_1.jpg",
       "/assets/images/nagano-zenkoji_2.jpg",
       "/assets/images/nagano-zenkoji_3.jpg"
-    ]
+    ],
+    "lat": 36.6617,
+    "lon": 138.18771
   },
   {
     "id": "jigokudani-snow-monkeys",
@@ -2497,7 +2695,9 @@
       "/assets/images/jigokudani-snow-monkeys_1.jpg",
       "/assets/images/jigokudani-snow-monkeys_2.jpg",
       "/assets/images/jigokudani-snow-monkeys_3.jpg"
-    ]
+    ],
+    "lat": 36.73281,
+    "lon": 138.46269
   },
   {
     "id": "hakuba-alps",
@@ -2522,7 +2722,9 @@
       "/assets/images/hakuba-alps_1.jpg",
       "/assets/images/hakuba-alps_2.jpg",
       "/assets/images/hakuba-alps_3.jpg"
-    ]
+    ],
+    "lat": 36.69806,
+    "lon": 137.86192
   },
   {
     "id": "shirakawago-village",
@@ -2547,7 +2749,9 @@
       "/assets/images/shirakawago-village_1.jpg",
       "/assets/images/shirakawago-village_2.jpg",
       "/assets/images/shirakawago-village_3.jpg"
-    ]
+    ],
+    "lat": 36.2569,
+    "lon": 136.9064
   },
   {
     "id": "takayama-old-town",
@@ -2572,7 +2776,9 @@
       "/assets/images/takayama-old-town_1.jpg",
       "/assets/images/takayama-old-town_2.jpg",
       "/assets/images/takayama-old-town_3.jpg"
-    ]
+    ],
+    "lat": 36.14603,
+    "lon": 137.25217
   },
   {
     "id": "gero-onsen",
@@ -2597,7 +2803,9 @@
       "/assets/images/gero-onsen_1.jpg",
       "/assets/images/gero-onsen_2.jpg",
       "/assets/images/gero-onsen_3.jpg"
-    ]
+    ],
+    "lat": 35.80889,
+    "lon": 137.24358
   },
   {
     "id": "gifu-castle-nagara",
@@ -2622,7 +2830,9 @@
       "/assets/images/gifu-castle-nagara_1.jpg",
       "/assets/images/gifu-castle-nagara_2.jpg",
       "/assets/images/gifu-castle-nagara_3.jpg"
-    ]
+    ],
+    "lat": 35.42625,
+    "lon": 136.75944
   },
   {
     "id": "gujo-hachiman",
@@ -2647,7 +2857,9 @@
       "/assets/images/gujo-hachiman_1.jpg",
       "/assets/images/gujo-hachiman_2.jpg",
       "/assets/images/gujo-hachiman_3.jpg"
-    ]
+    ],
+    "lat": 35.74858,
+    "lon": 136.96436
   },
   {
     "id": "miho-no-matsubara",
@@ -2672,7 +2884,9 @@
       "/assets/images/miho-no-matsubara_1.jpg",
       "/assets/images/miho-no-matsubara_2.jpg",
       "/assets/images/miho-no-matsubara_3.jpg"
-    ]
+    ],
+    "lat": 34.99361,
+    "lon": 138.52278
   },
   {
     "id": "atami-onsen",
@@ -2697,7 +2911,9 @@
       "/assets/images/atami-onsen_1.jpg",
       "/assets/images/atami-onsen_2.jpg",
       "/assets/images/atami-onsen_3.jpg"
-    ]
+    ],
+    "lat": 35.09631,
+    "lon": 139.07167
   },
   {
     "id": "fujinomiya-shiraito-falls",
@@ -2722,7 +2938,9 @@
       "/assets/images/fujinomiya-shiraito-falls_1.jpg",
       "/assets/images/fujinomiya-shiraito-falls_2.jpg",
       "/assets/images/fujinomiya-shiraito-falls_3.jpg"
-    ]
+    ],
+    "lat": 35.22741,
+    "lon": 138.61
   },
   {
     "id": "ito-mount-omuro",
@@ -2747,7 +2965,9 @@
       "/assets/images/ito-mount-omuro_1.jpg",
       "/assets/images/ito-mount-omuro_2.jpg",
       "/assets/images/ito-mount-omuro_3.jpg"
-    ]
+    ],
+    "lat": 34.96572,
+    "lon": 139.10186
   },
   {
     "id": "shimoda-perry-road",
@@ -2772,7 +2992,9 @@
       "/assets/images/shimoda-perry-road_1.jpg",
       "/assets/images/shimoda-perry-road_2.jpg",
       "/assets/images/shimoda-perry-road_3.jpg"
-    ]
+    ],
+    "lat": 34.67953,
+    "lon": 138.94531
   },
   {
     "id": "hamamatsu-lake-hamana",
@@ -2797,7 +3019,9 @@
       "/assets/images/hamamatsu-lake-hamana_1.jpg",
       "/assets/images/hamamatsu-lake-hamana_2.jpg",
       "/assets/images/hamamatsu-lake-hamana_3.jpg"
-    ]
+    ],
+    "lat": 34.7411,
+    "lon": 137.5697
   },
   {
     "id": "nagoya-castle",
@@ -2822,7 +3046,9 @@
       "/assets/images/nagoya-castle_1.jpg",
       "/assets/images/nagoya-castle_2.jpg",
       "/assets/images/nagoya-castle_3.jpg"
-    ]
+    ],
+    "lat": 35.18556,
+    "lon": 136.89861
   },
   {
     "id": "inuyama-castle",
@@ -2847,7 +3073,9 @@
       "/assets/images/inuyama-castle_1.jpg",
       "/assets/images/inuyama-castle_2.jpg",
       "/assets/images/inuyama-castle_3.jpg"
-    ]
+    ],
+    "lat": 35.38832,
+    "lon": 136.93926
   },
   {
     "id": "nagoya-atsuta-jingu",
@@ -2872,7 +3100,9 @@
       "/assets/images/nagoya-atsuta-jingu_1.jpg",
       "/assets/images/nagoya-atsuta-jingu_2.jpg",
       "/assets/images/nagoya-atsuta-jingu_3.jpg"
-    ]
+    ],
+    "lat": 35.12736,
+    "lon": 136.90867
   },
   {
     "id": "aichi-ghibli-park",
@@ -2897,7 +3127,9 @@
       "/assets/images/aichi-ghibli-park_1.jpg",
       "/assets/images/aichi-ghibli-park_2.jpg",
       "/assets/images/aichi-ghibli-park_3.jpg"
-    ]
+    ],
+    "lat": 35.1728,
+    "lon": 137.0897
   },
   {
     "id": "tokoname-maneki-neko",
@@ -2922,7 +3154,9 @@
       "/assets/images/tokoname-maneki-neko_1.jpg",
       "/assets/images/tokoname-maneki-neko_2.jpg",
       "/assets/images/tokoname-maneki-neko_3.jpg"
-    ]
+    ],
+    "lat": 34.89611,
+    "lon": 136.85433
   },
   {
     "id": "ise-jingu",
@@ -2947,7 +3181,9 @@
       "/assets/images/ise-jingu_1.jpg",
       "/assets/images/ise-jingu_2.jpg",
       "/assets/images/ise-jingu_3.jpg"
-    ]
+    ],
+    "lat": 34.455,
+    "lon": 136.72518
   },
   {
     "id": "toba-aquarium-mikimoto",
@@ -2972,7 +3208,9 @@
       "/assets/images/toba-aquarium-mikimoto_1.jpg",
       "/assets/images/toba-aquarium-mikimoto_2.jpg",
       "/assets/images/toba-aquarium-mikimoto_3.jpg"
-    ]
+    ],
+    "lat": 34.48133,
+    "lon": 136.84342
   },
   {
     "id": "shima-yokoyama-ago-bay",
@@ -2997,7 +3235,9 @@
       "/assets/images/shima-yokoyama-ago-bay_1.jpg",
       "/assets/images/shima-yokoyama-ago-bay_2.jpg",
       "/assets/images/shima-yokoyama-ago-bay_3.jpg"
-    ]
+    ],
+    "lat": 34.28379,
+    "lon": 136.78972
   },
   {
     "id": "nabana-no-sato",
@@ -3022,7 +3262,9 @@
       "/assets/images/nabana-no-sato_1.jpg",
       "/assets/images/nabana-no-sato_2.jpg",
       "/assets/images/nabana-no-sato_3.jpg"
-    ]
+    ],
+    "lat": 35.08111,
+    "lon": 136.70356
   },
   {
     "id": "hikone-castle",
@@ -3047,7 +3289,9 @@
       "/assets/images/hikone-castle_1.jpg",
       "/assets/images/hikone-castle_2.jpg",
       "/assets/images/hikone-castle_3.jpg"
-    ]
+    ],
+    "lat": 35.27642,
+    "lon": 136.25189
   },
   {
     "id": "otsu-biwako-terrace",
@@ -3072,7 +3316,9 @@
       "/assets/images/otsu-biwako-terrace_1.jpg",
       "/assets/images/otsu-biwako-terrace_2.jpg",
       "/assets/images/otsu-biwako-terrace_3.jpg"
-    ]
+    ],
+    "lat": 35.01779,
+    "lon": 135.85481
   },
   {
     "id": "omihachiman-la-collina",
@@ -3097,7 +3343,9 @@
       "/assets/images/omihachiman-la-collina_1.jpg",
       "/assets/images/omihachiman-la-collina_2.jpg",
       "/assets/images/omihachiman-la-collina_3.jpg"
-    ]
+    ],
+    "lat": 35.16497,
+    "lon": 136.08822
   },
   {
     "id": "takashima-shirahige-metasequoia",
@@ -3122,7 +3370,9 @@
       "/assets/images/takashima-shirahige-metasequoia_1.jpg",
       "/assets/images/takashima-shirahige-metasequoia_2.jpg",
       "/assets/images/takashima-shirahige-metasequoia_3.jpg"
-    ]
+    ],
+    "lat": 35.353,
+    "lon": 136.03572
   },
   {
     "id": "kyoto-kiyomizudera",
@@ -3147,7 +3397,9 @@
       "/assets/images/kyoto-kiyomizudera_1.jpg",
       "/assets/images/kyoto-kiyomizudera_2.jpg",
       "/assets/images/kyoto-kiyomizudera_3.jpg"
-    ]
+    ],
+    "lat": 34.99647,
+    "lon": 135.78093
   },
   {
     "id": "kyoto-gion-hanamikoji",
@@ -3172,7 +3424,9 @@
       "/assets/images/kyoto-gion-hanamikoji_1.jpg",
       "/assets/images/kyoto-gion-hanamikoji_2.jpg",
       "/assets/images/kyoto-gion-hanamikoji_3.jpg"
-    ]
+    ],
+    "lat": 35.0035,
+    "lon": 135.77505
   },
   {
     "id": "kyoto-fushimi-inari",
@@ -3197,7 +3451,9 @@
       "/assets/images/kyoto-fushimi-inari_1.jpg",
       "/assets/images/kyoto-fushimi-inari_2.jpg",
       "/assets/images/kyoto-fushimi-inari_3.jpg"
-    ]
+    ],
+    "lat": 34.96694,
+    "lon": 135.77306
   },
   {
     "id": "kyoto-arashiyama",
@@ -3222,7 +3478,9 @@
       "/assets/images/kyoto-arashiyama_1.jpg",
       "/assets/images/kyoto-arashiyama_2.jpg",
       "/assets/images/kyoto-arashiyama_3.jpg"
-    ]
+    ],
+    "lat": 35.00958,
+    "lon": 135.66639
   },
   {
     "id": "kyoto-kinkakuji",
@@ -3247,7 +3505,9 @@
       "/assets/images/kyoto-kinkakuji_1.jpg",
       "/assets/images/kyoto-kinkakuji_2.jpg",
       "/assets/images/kyoto-kinkakuji_3.jpg"
-    ]
+    ],
+    "lat": 35.0394,
+    "lon": 135.72936
   },
   {
     "id": "kyoto-uji-byodoin",
@@ -3272,7 +3532,9 @@
       "/assets/images/kyoto-uji-byodoin_1.jpg",
       "/assets/images/kyoto-uji-byodoin_2.jpg",
       "/assets/images/kyoto-uji-byodoin_3.jpg"
-    ]
+    ],
+    "lat": 34.88929,
+    "lon": 135.80769
   },
   {
     "id": "kyoto-amanohashidate",
@@ -3297,7 +3559,9 @@
       "/assets/images/kyoto-amanohashidate_1.jpg",
       "/assets/images/kyoto-amanohashidate_2.jpg",
       "/assets/images/kyoto-amanohashidate_3.jpg"
-    ]
+    ],
+    "lat": 35.56936,
+    "lon": 135.19153
   },
   {
     "id": "kyoto-philosophers-path",
@@ -3322,7 +3586,9 @@
       "/assets/images/kyoto-philosophers-path_1.jpg",
       "/assets/images/kyoto-philosophers-path_2.jpg",
       "/assets/images/kyoto-philosophers-path_3.jpg"
-    ]
+    ],
+    "lat": 35.02513,
+    "lon": 135.79617
   },
   {
     "id": "kyoto-nijo-nishiki",
@@ -3347,7 +3613,9 @@
       "/assets/images/kyoto-nijo-nishiki_1.jpg",
       "/assets/images/kyoto-nijo-nishiki_2.jpg",
       "/assets/images/kyoto-nijo-nishiki_3.jpg"
-    ]
+    ],
+    "lat": 35.01,
+    "lon": 135.75139
   },
   {
     "id": "kyoto-ine-funaya",
@@ -3372,7 +3640,9 @@
       "/assets/images/kyoto-ine-funaya_1.jpg",
       "/assets/images/kyoto-ine-funaya_2.jpg",
       "/assets/images/kyoto-ine-funaya_3.jpg"
-    ]
+    ],
+    "lat": 35.67572,
+    "lon": 135.28744
   },
   {
     "id": "osaka-dotonbori",
@@ -3397,7 +3667,9 @@
       "/assets/images/osaka-dotonbori_1.jpg",
       "/assets/images/osaka-dotonbori_2.jpg",
       "/assets/images/osaka-dotonbori_3.jpg"
-    ]
+    ],
+    "lat": 34.666,
+    "lon": 135.4982
   },
   {
     "id": "osaka-castle",
@@ -3422,7 +3694,9 @@
       "/assets/images/osaka-castle_1.jpg",
       "/assets/images/osaka-castle_2.jpg",
       "/assets/images/osaka-castle_3.jpg"
-    ]
+    ],
+    "lat": 34.68722,
+    "lon": 135.52583
   },
   {
     "id": "osaka-usj",
@@ -3447,7 +3721,9 @@
       "/assets/images/osaka-usj_1.jpg",
       "/assets/images/osaka-usj_2.jpg",
       "/assets/images/osaka-usj_3.jpg"
-    ]
+    ],
+    "lat": 34.66472,
+    "lon": 135.43306
   },
   {
     "id": "osaka-shinsekai",
@@ -3472,7 +3748,9 @@
       "/assets/images/osaka-shinsekai_1.jpg",
       "/assets/images/osaka-shinsekai_2.jpg",
       "/assets/images/osaka-shinsekai_3.jpg"
-    ]
+    ],
+    "lat": 34.65222,
+    "lon": 135.50611
   },
   {
     "id": "osaka-umeda-sky",
@@ -3497,7 +3775,9 @@
       "/assets/images/osaka-umeda-sky_1.jpg",
       "/assets/images/osaka-umeda-sky_2.jpg",
       "/assets/images/osaka-umeda-sky_3.jpg"
-    ]
+    ],
+    "lat": 34.70461,
+    "lon": 135.48969
   },
   {
     "id": "osaka-kaiyukan",
@@ -3522,7 +3802,9 @@
       "/assets/images/osaka-kaiyukan_1.jpg",
       "/assets/images/osaka-kaiyukan_2.jpg",
       "/assets/images/osaka-kaiyukan_3.jpg"
-    ]
+    ],
+    "lat": 34.65447,
+    "lon": 135.42889
   },
   {
     "id": "osaka-minoh-falls",
@@ -3547,7 +3829,9 @@
       "/assets/images/osaka-minoh-falls_1.jpg",
       "/assets/images/osaka-minoh-falls_2.jpg",
       "/assets/images/osaka-minoh-falls_3.jpg"
-    ]
+    ],
+    "lat": 34.82694,
+    "lon": 135.47044
   },
   {
     "id": "osaka-expo70-park",
@@ -3572,7 +3856,9 @@
       "/assets/images/osaka-expo70-park_1.jpg",
       "/assets/images/osaka-expo70-park_2.jpg",
       "/assets/images/osaka-expo70-park_3.jpg"
-    ]
+    ],
+    "lat": 34.80952,
+    "lon": 135.53241
   },
   {
     "id": "himeji-castle",
@@ -3597,7 +3883,9 @@
       "/assets/images/himeji-castle_1.jpg",
       "/assets/images/himeji-castle_2.jpg",
       "/assets/images/himeji-castle_3.jpg"
-    ]
+    ],
+    "lat": 34.83938,
+    "lon": 134.6941
   },
   {
     "id": "kobe-harborland",
@@ -3622,7 +3910,9 @@
       "/assets/images/kobe-harborland_1.jpg",
       "/assets/images/kobe-harborland_2.jpg",
       "/assets/images/kobe-harborland_3.jpg"
-    ]
+    ],
+    "lat": 34.69017,
+    "lon": 135.19544
   },
   {
     "id": "kinosaki-onsen",
@@ -3647,7 +3937,9 @@
       "/assets/images/kinosaki-onsen_1.jpg",
       "/assets/images/kinosaki-onsen_2.jpg",
       "/assets/images/kinosaki-onsen_3.jpg"
-    ]
+    ],
+    "lat": 35.62778,
+    "lon": 134.8
   },
   {
     "id": "arima-onsen",
@@ -3672,7 +3964,9 @@
       "/assets/images/arima-onsen_1.jpg",
       "/assets/images/arima-onsen_2.jpg",
       "/assets/images/arima-onsen_3.jpg"
-    ]
+    ],
+    "lat": 34.79806,
+    "lon": 135.2475
   },
   {
     "id": "awaji-island-yumebutai",
@@ -3697,7 +3991,9 @@
       "/assets/images/awaji-island-yumebutai_1.jpg",
       "/assets/images/awaji-island-yumebutai_2.jpg",
       "/assets/images/awaji-island-yumebutai_3.jpg"
-    ]
+    ],
+    "lat": 34.43975,
+    "lon": 134.91494
   },
   {
     "id": "nara-todaiji",
@@ -3722,7 +4018,9 @@
       "/assets/images/nara-todaiji_1.jpg",
       "/assets/images/nara-todaiji_2.jpg",
       "/assets/images/nara-todaiji_3.jpg"
-    ]
+    ],
+    "lat": 34.68556,
+    "lon": 135.84333
   },
   {
     "id": "nara-yoshinoyama",
@@ -3747,7 +4045,9 @@
       "/assets/images/nara-yoshinoyama_1.jpg",
       "/assets/images/nara-yoshinoyama_2.jpg",
       "/assets/images/nara-yoshinoyama_3.jpg"
-    ]
+    ],
+    "lat": 34.3564,
+    "lon": 135.8706
   },
   {
     "id": "nara-horyuji",
@@ -3772,7 +4072,9 @@
       "/assets/images/nara-horyuji_1.jpg",
       "/assets/images/nara-horyuji_2.jpg",
       "/assets/images/nara-horyuji_3.jpg"
-    ]
+    ],
+    "lat": 34.61474,
+    "lon": 135.73417
   },
   {
     "id": "nara-asuka-ishibutai",
@@ -3797,7 +4099,9 @@
       "/assets/images/nara-asuka-ishibutai_1.jpg",
       "/assets/images/nara-asuka-ishibutai_2.jpg",
       "/assets/images/nara-asuka-ishibutai_3.jpg"
-    ]
+    ],
+    "lat": 34.46679,
+    "lon": 135.82615
   },
   {
     "id": "wakayama-nachi-falls",
@@ -3822,7 +4126,9 @@
       "/assets/images/wakayama-nachi-falls_1.jpg",
       "/assets/images/wakayama-nachi-falls_2.jpg",
       "/assets/images/wakayama-nachi-falls_3.jpg"
-    ]
+    ],
+    "lat": 33.66857,
+    "lon": 135.89049
   },
   {
     "id": "wakayama-koyasan",
@@ -3847,7 +4153,9 @@
       "/assets/images/wakayama-koyasan_1.jpg",
       "/assets/images/wakayama-koyasan_2.jpg",
       "/assets/images/wakayama-koyasan_3.jpg"
-    ]
+    ],
+    "lat": 34.21408,
+    "lon": 135.58417
   },
   {
     "id": "wakayama-shirahama",
@@ -3872,7 +4180,9 @@
       "/assets/images/wakayama-shirahama_1.jpg",
       "/assets/images/wakayama-shirahama_2.jpg",
       "/assets/images/wakayama-shirahama_3.jpg"
-    ]
+    ],
+    "lat": 33.67814,
+    "lon": 135.34811
   },
   {
     "id": "wakayama-castle-kuroshio",
@@ -3897,7 +4207,9 @@
       "/assets/images/wakayama-castle-kuroshio_1.jpg",
       "/assets/images/wakayama-castle-kuroshio_2.jpg",
       "/assets/images/wakayama-castle-kuroshio_3.jpg"
-    ]
+    ],
+    "lat": 34.15417,
+    "lon": 135.17692
   },
   {
     "id": "tottori-sand-dunes",
@@ -3922,7 +4234,9 @@
       "/assets/images/tottori-sand-dunes_1.jpg",
       "/assets/images/tottori-sand-dunes_2.jpg",
       "/assets/images/tottori-sand-dunes_3.jpg"
-    ]
+    ],
+    "lat": 35.5425,
+    "lon": 134.23028
   },
   {
     "id": "tottori-daisen",
@@ -3947,7 +4261,9 @@
       "/assets/images/tottori-daisen_1.jpg",
       "/assets/images/tottori-daisen_2.jpg",
       "/assets/images/tottori-daisen_3.jpg"
-    ]
+    ],
+    "lat": 35.3711,
+    "lon": 133.5464
   },
   {
     "id": "sakaiminato-mizuki-road",
@@ -3972,7 +4288,9 @@
       "/assets/images/sakaiminato-mizuki-road_1.jpg",
       "/assets/images/sakaiminato-mizuki-road_2.jpg",
       "/assets/images/sakaiminato-mizuki-road_3.jpg"
-    ]
+    ],
+    "lat": 35.54581,
+    "lon": 133.22547
   },
   {
     "id": "misasa-onsen-sanbutsuji",
@@ -3997,7 +4315,9 @@
       "/assets/images/misasa-onsen-sanbutsuji_1.jpg",
       "/assets/images/misasa-onsen-sanbutsuji_2.jpg",
       "/assets/images/misasa-onsen-sanbutsuji_3.jpg"
-    ]
+    ],
+    "lat": 35.40844,
+    "lon": 133.86178
   },
   {
     "id": "izumo-taisha",
@@ -4022,7 +4342,9 @@
       "/assets/images/izumo-taisha_1.jpg",
       "/assets/images/izumo-taisha_2.jpg",
       "/assets/images/izumo-taisha_3.jpg"
-    ]
+    ],
+    "lat": 35.40194,
+    "lon": 132.68544
   },
   {
     "id": "matsue-castle-shinjiko",
@@ -4047,7 +4369,9 @@
       "/assets/images/matsue-castle-shinjiko_1.jpg",
       "/assets/images/matsue-castle-shinjiko_2.jpg",
       "/assets/images/matsue-castle-shinjiko_3.jpg"
-    ]
+    ],
+    "lat": 35.47514,
+    "lon": 133.05069
   },
   {
     "id": "iwami-ginzan",
@@ -4072,7 +4396,9 @@
       "/assets/images/iwami-ginzan_1.jpg",
       "/assets/images/iwami-ginzan_2.jpg",
       "/assets/images/iwami-ginzan_3.jpg"
-    ]
+    ],
+    "lat": 35.11278,
+    "lon": 132.435
   },
   {
     "id": "tsuwano-little-kyoto",
@@ -4097,7 +4423,9 @@
       "/assets/images/tsuwano-little-kyoto_1.jpg",
       "/assets/images/tsuwano-little-kyoto_2.jpg",
       "/assets/images/tsuwano-little-kyoto_3.jpg"
-    ]
+    ],
+    "lat": 34.54191,
+    "lon": 131.8354
   },
   {
     "id": "kurashiki-bikan",
@@ -4122,7 +4450,9 @@
       "/assets/images/kurashiki-bikan_1.jpg",
       "/assets/images/kurashiki-bikan_2.jpg",
       "/assets/images/kurashiki-bikan_3.jpg"
-    ]
+    ],
+    "lat": 34.59643,
+    "lon": 133.77088
   },
   {
     "id": "okayama-korakuen",
@@ -4147,7 +4477,9 @@
       "/assets/images/okayama-korakuen_1.jpg",
       "/assets/images/okayama-korakuen_2.jpg",
       "/assets/images/okayama-korakuen_3.jpg"
-    ]
+    ],
+    "lat": 34.65511,
+    "lon": 133.91958
   },
   {
     "id": "bizen-imbe-pottery",
@@ -4172,7 +4504,9 @@
       "/assets/images/bizen-imbe-pottery_1.jpg",
       "/assets/images/bizen-imbe-pottery_2.jpg",
       "/assets/images/bizen-imbe-pottery_3.jpg"
-    ]
+    ],
+    "lat": 34.73877,
+    "lon": 134.16057
   },
   {
     "id": "maniwa-hiruzen-yubara",
@@ -4197,7 +4531,9 @@
       "/assets/images/maniwa-hiruzen-yubara_1.jpg",
       "/assets/images/maniwa-hiruzen-yubara_2.jpg",
       "/assets/images/maniwa-hiruzen-yubara_3.jpg"
-    ]
+    ],
+    "lat": 35.20111,
+    "lon": 133.73236
   },
   {
     "id": "hiroshima-itsukushima",
@@ -4222,7 +4558,9 @@
       "/assets/images/hiroshima-itsukushima_1.jpg",
       "/assets/images/hiroshima-itsukushima_2.jpg",
       "/assets/images/hiroshima-itsukushima_3.jpg"
-    ]
+    ],
+    "lat": 34.29602,
+    "lon": 132.31989
   },
   {
     "id": "hiroshima-peace-park",
@@ -4247,7 +4585,9 @@
       "/assets/images/hiroshima-peace-park_1.jpg",
       "/assets/images/hiroshima-peace-park_2.jpg",
       "/assets/images/hiroshima-peace-park_3.jpg"
-    ]
+    ],
+    "lat": 34.39556,
+    "lon": 132.45361
   },
   {
     "id": "onomichi-senkoji-shimanami",
@@ -4272,7 +4612,9 @@
       "/assets/images/onomichi-senkoji-shimanami_1.jpg",
       "/assets/images/onomichi-senkoji-shimanami_2.jpg",
       "/assets/images/onomichi-senkoji-shimanami_3.jpg"
-    ]
+    ],
+    "lat": 34.40911,
+    "lon": 133.20544
   },
   {
     "id": "kure-yamato-museum",
@@ -4297,7 +4639,9 @@
       "/assets/images/kure-yamato-museum_1.jpg",
       "/assets/images/kure-yamato-museum_2.jpg",
       "/assets/images/kure-yamato-museum_3.jpg"
-    ]
+    ],
+    "lat": 34.24114,
+    "lon": 132.55581
   },
   {
     "id": "iwakuni-kintaikyo",
@@ -4322,7 +4666,9 @@
       "/assets/images/iwakuni-kintaikyo_1.jpg",
       "/assets/images/iwakuni-kintaikyo_2.jpg",
       "/assets/images/iwakuni-kintaikyo_3.jpg"
-    ]
+    ],
+    "lat": 34.16658,
+    "lon": 132.21883
   },
   {
     "id": "shimonoseki-karato-tsunoshima",
@@ -4347,7 +4693,9 @@
       "/assets/images/shimonoseki-karato-tsunoshima_1.jpg",
       "/assets/images/shimonoseki-karato-tsunoshima_2.jpg",
       "/assets/images/shimonoseki-karato-tsunoshima_3.jpg"
-    ]
+    ],
+    "lat": 33.95789,
+    "lon": 130.94133
   },
   {
     "id": "nagato-motosumi-shrine",
@@ -4372,7 +4720,9 @@
       "/assets/images/nagato-motosumi-shrine_1.jpg",
       "/assets/images/nagato-motosumi-shrine_2.jpg",
       "/assets/images/nagato-motosumi-shrine_3.jpg"
-    ]
+    ],
+    "lat": 34.41972,
+    "lon": 131.06278
   },
   {
     "id": "mine-akiyoshido-cave",
@@ -4397,7 +4747,9 @@
       "/assets/images/mine-akiyoshido-cave_1.jpg",
       "/assets/images/mine-akiyoshido-cave_2.jpg",
       "/assets/images/mine-akiyoshido-cave_3.jpg"
-    ]
+    ],
+    "lat": 34.24222,
+    "lon": 131.29833
   },
   {
     "id": "naruto-whirlpools",
@@ -4422,7 +4774,9 @@
       "/assets/images/naruto-whirlpools_1.jpg",
       "/assets/images/naruto-whirlpools_2.jpg",
       "/assets/images/naruto-whirlpools_3.jpg"
-    ]
+    ],
+    "lat": 34.17258,
+    "lon": 134.60878
   },
   {
     "id": "iya-valley-kazurabashi",
@@ -4447,7 +4801,9 @@
       "/assets/images/iya-valley-kazurabashi_1.jpg",
       "/assets/images/iya-valley-kazurabashi_2.jpg",
       "/assets/images/iya-valley-kazurabashi_3.jpg"
-    ]
+    ],
+    "lat": 33.87528,
+    "lon": 133.83528
   },
   {
     "id": "tokushima-awaodori-bizan",
@@ -4472,7 +4828,9 @@
       "/assets/images/tokushima-awaodori-bizan_1.jpg",
       "/assets/images/tokushima-awaodori-bizan_2.jpg",
       "/assets/images/tokushima-awaodori-bizan_3.jpg"
-    ]
+    ],
+    "lat": 34.06693,
+    "lon": 134.5377
   },
   {
     "id": "takamatsu-ritsurin",
@@ -4497,7 +4855,9 @@
       "/assets/images/takamatsu-ritsurin_1.jpg",
       "/assets/images/takamatsu-ritsurin_2.jpg",
       "/assets/images/takamatsu-ritsurin_3.jpg"
-    ]
+    ],
+    "lat": 34.32958,
+    "lon": 134.04389
   },
   {
     "id": "shodoshima-angel-road",
@@ -4522,7 +4882,9 @@
       "/assets/images/shodoshima-angel-road_1.jpg",
       "/assets/images/shodoshima-angel-road_2.jpg",
       "/assets/images/shodoshima-angel-road_3.jpg"
-    ]
+    ],
+    "lat": 34.5136,
+    "lon": 134.2856
   },
   {
     "id": "kotohira-konpirasan",
@@ -4547,7 +4909,9 @@
       "/assets/images/kotohira-konpirasan_1.jpg",
       "/assets/images/kotohira-konpirasan_2.jpg",
       "/assets/images/kotohira-konpirasan_3.jpg"
-    ]
+    ],
+    "lat": 34.184,
+    "lon": 133.80954
   },
   {
     "id": "naoshima-art-island",
@@ -4572,7 +4936,9 @@
       "/assets/images/naoshima-art-island_1.jpg",
       "/assets/images/naoshima-art-island_2.jpg",
       "/assets/images/naoshima-art-island_3.jpg"
-    ]
+    ],
+    "lat": 34.46,
+    "lon": 133.98278
   },
   {
     "id": "dogo-onsen",
@@ -4597,7 +4963,9 @@
       "/assets/images/dogo-onsen_1.jpg",
       "/assets/images/dogo-onsen_2.jpg",
       "/assets/images/dogo-onsen_3.jpg"
-    ]
+    ],
+    "lat": 33.83917,
+    "lon": 132.76564
   },
   {
     "id": "imabari-shimanami-castle",
@@ -4622,7 +4990,9 @@
       "/assets/images/imabari-shimanami-castle_1.jpg",
       "/assets/images/imabari-shimanami-castle_2.jpg",
       "/assets/images/imabari-shimanami-castle_3.jpg"
-    ]
+    ],
+    "lat": 34.15278,
+    "lon": 133.05833
   },
   {
     "id": "uchiko-old-town",
@@ -4647,7 +5017,9 @@
       "/assets/images/uchiko-old-town_1.jpg",
       "/assets/images/uchiko-old-town_2.jpg",
       "/assets/images/uchiko-old-town_3.jpg"
-    ]
+    ],
+    "lat": 33.53303,
+    "lon": 132.65828
   },
   {
     "id": "uwajima-castle",
@@ -4672,7 +5044,9 @@
       "/assets/images/uwajima-castle_1.jpg",
       "/assets/images/uwajima-castle_2.jpg",
       "/assets/images/uwajima-castle_3.jpg"
-    ]
+    ],
+    "lat": 33.22331,
+    "lon": 132.56056
   },
   {
     "id": "shimanto-river",
@@ -4697,7 +5071,9 @@
       "/assets/images/shimanto-river_1.jpg",
       "/assets/images/shimanto-river_2.jpg",
       "/assets/images/shimanto-river_3.jpg"
-    ]
+    ],
+    "lat": 32.93385,
+    "lon": 132.99572
   },
   {
     "id": "kochi-castle-hirome",
@@ -4722,7 +5098,9 @@
       "/assets/images/kochi-castle-hirome_1.jpg",
       "/assets/images/kochi-castle-hirome_2.jpg",
       "/assets/images/kochi-castle-hirome_3.jpg"
-    ]
+    ],
+    "lat": 33.55883,
+    "lon": 133.53122
   },
   {
     "id": "kochi-ryugado-anpanman",
@@ -4747,7 +5125,9 @@
       "/assets/images/kochi-ryugado-anpanman_1.jpg",
       "/assets/images/kochi-ryugado-anpanman_2.jpg",
       "/assets/images/kochi-ryugado-anpanman_3.jpg"
-    ]
+    ],
+    "lat": 33.60369,
+    "lon": 133.68606
   },
   {
     "id": "fukuoka-nakasu-yatai",
@@ -4772,7 +5152,9 @@
       "/assets/images/fukuoka-nakasu-yatai_1.jpg",
       "/assets/images/fukuoka-nakasu-yatai_2.jpg",
       "/assets/images/fukuoka-nakasu-yatai_3.jpg"
-    ]
+    ],
+    "lat": 33.59014,
+    "lon": 130.40172
   },
   {
     "id": "fukuoka-dazaifu",
@@ -4797,7 +5179,9 @@
       "/assets/images/fukuoka-dazaifu_1.jpg",
       "/assets/images/fukuoka-dazaifu_2.jpg",
       "/assets/images/fukuoka-dazaifu_3.jpg"
-    ]
+    ],
+    "lat": 33.52153,
+    "lon": 130.53486
   },
   {
     "id": "kitakyushu-mojiko",
@@ -4822,7 +5206,9 @@
       "/assets/images/kitakyushu-mojiko_1.jpg",
       "/assets/images/kitakyushu-mojiko_2.jpg",
       "/assets/images/kitakyushu-mojiko_3.jpg"
-    ]
+    ],
+    "lat": 33.94513,
+    "lon": 130.96149
   },
   {
     "id": "fukuoka-itoshima",
@@ -4847,7 +5233,9 @@
       "/assets/images/fukuoka-itoshima_1.jpg",
       "/assets/images/fukuoka-itoshima_2.jpg",
       "/assets/images/fukuoka-itoshima_3.jpg"
-    ]
+    ],
+    "lat": 33.55731,
+    "lon": 130.1955
   },
   {
     "id": "fukuoka-yanagawa-canal",
@@ -4872,7 +5260,9 @@
       "/assets/images/fukuoka-yanagawa-canal_1.jpg",
       "/assets/images/fukuoka-yanagawa-canal_2.jpg",
       "/assets/images/fukuoka-yanagawa-canal_3.jpg"
-    ]
+    ],
+    "lat": 33.16306,
+    "lon": 130.40581
   },
   {
     "id": "fukuoka-tower-momochi",
@@ -4897,7 +5287,9 @@
       "/assets/images/fukuoka-tower-momochi_1.jpg",
       "/assets/images/fukuoka-tower-momochi_2.jpg",
       "/assets/images/fukuoka-tower-momochi_3.jpg"
-    ]
+    ],
+    "lat": 33.59014,
+    "lon": 130.40172
   },
   {
     "id": "saga-takeo-onsen",
@@ -4922,7 +5314,9 @@
       "/assets/images/saga-takeo-onsen_1.jpg",
       "/assets/images/saga-takeo-onsen_2.jpg",
       "/assets/images/saga-takeo-onsen_3.jpg"
-    ]
+    ],
+    "lat": 33.19475,
+    "lon": 130.02147
   },
   {
     "id": "saga-karatsu-castle",
@@ -4947,7 +5341,9 @@
       "/assets/images/saga-karatsu-castle_1.jpg",
       "/assets/images/saga-karatsu-castle_2.jpg",
       "/assets/images/saga-karatsu-castle_3.jpg"
-    ]
+    ],
+    "lat": 33.45008,
+    "lon": 129.96825
   },
   {
     "id": "saga-arita-porcelain",
@@ -4972,7 +5368,9 @@
       "/assets/images/saga-arita-porcelain_1.jpg",
       "/assets/images/saga-arita-porcelain_2.jpg",
       "/assets/images/saga-arita-porcelain_3.jpg"
-    ]
+    ],
+    "lat": 33.21064,
+    "lon": 129.84903
   },
   {
     "id": "saga-ureshino-onsen",
@@ -4997,7 +5395,9 @@
       "/assets/images/saga-ureshino-onsen_1.jpg",
       "/assets/images/saga-ureshino-onsen_2.jpg",
       "/assets/images/saga-ureshino-onsen_3.jpg"
-    ]
+    ],
+    "lat": 33.09719,
+    "lon": 129.98503
   },
   {
     "id": "nagasaki-inasayama",
@@ -5022,7 +5422,9 @@
       "/assets/images/nagasaki-inasayama_1.jpg",
       "/assets/images/nagasaki-inasayama_2.jpg",
       "/assets/images/nagasaki-inasayama_3.jpg"
-    ]
+    ],
+    "lat": 32.74953,
+    "lon": 129.87964
   },
   {
     "id": "sasebo-huistenbosch",
@@ -5047,7 +5449,9 @@
       "/assets/images/sasebo-huistenbosch_1.jpg",
       "/assets/images/sasebo-huistenbosch_2.jpg",
       "/assets/images/sasebo-huistenbosch_3.jpg"
-    ]
+    ],
+    "lat": 33.08594,
+    "lon": 129.78988
   },
   {
     "id": "nagasaki-unzen-hell",
@@ -5072,7 +5476,9 @@
       "/assets/images/nagasaki-unzen-hell_1.jpg",
       "/assets/images/nagasaki-unzen-hell_2.jpg",
       "/assets/images/nagasaki-unzen-hell_3.jpg"
-    ]
+    ],
+    "lat": 32.83519,
+    "lon": 130.18753
   },
   {
     "id": "nagasaki-hirado-castle",
@@ -5097,7 +5503,9 @@
       "/assets/images/nagasaki-hirado-castle_1.jpg",
       "/assets/images/nagasaki-hirado-castle_2.jpg",
       "/assets/images/nagasaki-hirado-castle_3.jpg"
-    ]
+    ],
+    "lat": 33.36806,
+    "lon": 129.55372
   },
   {
     "id": "kumamoto-castle",
@@ -5122,7 +5530,9 @@
       "/assets/images/kumamoto-castle_1.jpg",
       "/assets/images/kumamoto-castle_2.jpg",
       "/assets/images/kumamoto-castle_3.jpg"
-    ]
+    ],
+    "lat": 32.80603,
+    "lon": 130.7059
   },
   {
     "id": "aso-volcano",
@@ -5147,7 +5557,9 @@
       "/assets/images/aso-volcano_1.jpg",
       "/assets/images/aso-volcano_2.jpg",
       "/assets/images/aso-volcano_3.jpg"
-    ]
+    ],
+    "lat": 32.88417,
+    "lon": 131.10389
   },
   {
     "id": "kumamoto-kurokawa-onsen",
@@ -5172,7 +5584,9 @@
       "/assets/images/kumamoto-kurokawa-onsen_1.jpg",
       "/assets/images/kumamoto-kurokawa-onsen_2.jpg",
       "/assets/images/kumamoto-kurokawa-onsen_3.jpg"
-    ]
+    ],
+    "lat": 33.07806,
+    "lon": 131.14172
   },
   {
     "id": "kumamoto-amakusa-dolphins",
@@ -5197,7 +5611,9 @@
       "/assets/images/kumamoto-amakusa-dolphins_1.jpg",
       "/assets/images/kumamoto-amakusa-dolphins_2.jpg",
       "/assets/images/kumamoto-amakusa-dolphins_3.jpg"
-    ]
+    ],
+    "lat": 32.31243,
+    "lon": 130.02572
   },
   {
     "id": "beppu-hells",
@@ -5222,7 +5638,9 @@
       "/assets/images/beppu-hells_1.jpg",
       "/assets/images/beppu-hells_2.jpg",
       "/assets/images/beppu-hells_3.jpg"
-    ]
+    ],
+    "lat": 33.28461,
+    "lon": 131.49128
   },
   {
     "id": "yufuin-kinrin-lake",
@@ -5247,7 +5665,9 @@
       "/assets/images/yufuin-kinrin-lake_1.jpg",
       "/assets/images/yufuin-kinrin-lake_2.jpg",
       "/assets/images/yufuin-kinrin-lake_3.jpg"
-    ]
+    ],
+    "lat": 33.26603,
+    "lon": 131.36861
   },
   {
     "id": "oita-hita-mameda",
@@ -5272,7 +5692,9 @@
       "/assets/images/oita-hita-mameda_1.jpg",
       "/assets/images/oita-hita-mameda_2.jpg",
       "/assets/images/oita-hita-mameda_3.jpg"
-    ]
+    ],
+    "lat": 33.32131,
+    "lon": 130.94114
   },
   {
     "id": "oita-usa-jingu",
@@ -5297,7 +5719,9 @@
       "/assets/images/oita-usa-jingu_1.jpg",
       "/assets/images/oita-usa-jingu_2.jpg",
       "/assets/images/oita-usa-jingu_3.jpg"
-    ]
+    ],
+    "lat": 33.52347,
+    "lon": 131.37717
   },
   {
     "id": "takachiho-gorge",
@@ -5322,7 +5746,9 @@
       "/assets/images/takachiho-gorge_1.jpg",
       "/assets/images/takachiho-gorge_2.jpg",
       "/assets/images/takachiho-gorge_3.jpg"
-    ]
+    ],
+    "lat": 32.70817,
+    "lon": 131.29894
   },
   {
     "id": "miyazaki-aoshima",
@@ -5347,7 +5773,9 @@
       "/assets/images/miyazaki-aoshima_1.jpg",
       "/assets/images/miyazaki-aoshima_2.jpg",
       "/assets/images/miyazaki-aoshima_3.jpg"
-    ]
+    ],
+    "lat": 31.80522,
+    "lon": 131.47589
   },
   {
     "id": "miyazaki-udo-jingu-sunmesse",
@@ -5372,7 +5800,9 @@
       "/assets/images/miyazaki-udo-jingu-sunmesse_1.jpg",
       "/assets/images/miyazaki-udo-jingu-sunmesse_2.jpg",
       "/assets/images/miyazaki-udo-jingu-sunmesse_3.jpg"
-    ]
+    ],
+    "lat": 31.65028,
+    "lon": 131.46667
   },
   {
     "id": "kagoshima-sakurajima",
@@ -5397,7 +5827,9 @@
       "/assets/images/kagoshima-sakurajima_1.jpg",
       "/assets/images/kagoshima-sakurajima_2.jpg",
       "/assets/images/kagoshima-sakurajima_3.jpg"
-    ]
+    ],
+    "lat": 31.5806,
+    "lon": 130.6581
   },
   {
     "id": "yakushima-forest",
@@ -5422,7 +5854,9 @@
       "/assets/images/yakushima-forest_1.jpg",
       "/assets/images/yakushima-forest_2.jpg",
       "/assets/images/yakushima-forest_3.jpg"
-    ]
+    ],
+    "lat": 30.36083,
+    "lon": 130.53167
   },
   {
     "id": "ibusuki-sand-bath",
@@ -5447,7 +5881,9 @@
       "/assets/images/ibusuki-sand-bath_1.jpg",
       "/assets/images/ibusuki-sand-bath_2.jpg",
       "/assets/images/ibusuki-sand-bath_3.jpg"
-    ]
+    ],
+    "lat": 31.19029,
+    "lon": 130.57647
   },
   {
     "id": "kirishima-shrine",
@@ -5472,7 +5908,9 @@
       "/assets/images/kirishima-shrine_1.jpg",
       "/assets/images/kirishima-shrine_2.jpg",
       "/assets/images/kirishima-shrine_3.jpg"
-    ]
+    ],
+    "lat": 31.85894,
+    "lon": 130.87186
   },
   {
     "id": "okinawa-shuri-castle",
@@ -5497,7 +5935,9 @@
       "/assets/images/okinawa-shuri-castle_1.jpg",
       "/assets/images/okinawa-shuri-castle_2.jpg",
       "/assets/images/okinawa-shuri-castle_3.jpg"
-    ]
+    ],
+    "lat": 26.21703,
+    "lon": 127.71948
   },
   {
     "id": "okinawa-churaumi",
@@ -5522,7 +5962,9 @@
       "/assets/images/okinawa-churaumi_1.jpg",
       "/assets/images/okinawa-churaumi_2.jpg",
       "/assets/images/okinawa-churaumi_3.jpg"
-    ]
+    ],
+    "lat": 26.69472,
+    "lon": 127.87806
   },
   {
     "id": "okinawa-manzamo",
@@ -5547,7 +5989,9 @@
       "/assets/images/okinawa-manzamo_1.jpg",
       "/assets/images/okinawa-manzamo_2.jpg",
       "/assets/images/okinawa-manzamo_3.jpg"
-    ]
+    ],
+    "lat": 26.505,
+    "lon": 127.85028
   },
   {
     "id": "okinawa-kabira-bay",
@@ -5572,7 +6016,9 @@
       "/assets/images/okinawa-kabira-bay_1.jpg",
       "/assets/images/okinawa-kabira-bay_2.jpg",
       "/assets/images/okinawa-kabira-bay_3.jpg"
-    ]
+    ],
+    "lat": 24.45139,
+    "lon": 124.14444
   },
   {
     "id": "okinawa-miyakojima",
@@ -5597,7 +6043,9 @@
       "/assets/images/okinawa-miyakojima_1.jpg",
       "/assets/images/okinawa-miyakojima_2.jpg",
       "/assets/images/okinawa-miyakojima_3.jpg"
-    ]
+    ],
+    "lat": 24.79917,
+    "lon": 125.23333
   },
   {
     "id": "okinawa-american-village",
@@ -5622,7 +6070,9 @@
       "/assets/images/okinawa-american-village_1.jpg",
       "/assets/images/okinawa-american-village_2.jpg",
       "/assets/images/okinawa-american-village_3.jpg"
-    ]
+    ],
+    "lat": 26.31618,
+    "lon": 127.75667
   },
   {
     "id": "okinawa-kouri-nakijin",
@@ -5647,7 +6097,9 @@
       "/assets/images/okinawa-kouri-nakijin_1.jpg",
       "/assets/images/okinawa-kouri-nakijin_2.jpg",
       "/assets/images/okinawa-kouri-nakijin_3.jpg"
-    ]
+    ],
+    "lat": 26.69078,
+    "lon": 127.92978
   },
   {
     "id": "okinawa-taketomi-island",
@@ -5672,7 +6124,9 @@
       "/assets/images/okinawa-taketomi-island_1.jpg",
       "/assets/images/okinawa-taketomi-island_2.jpg",
       "/assets/images/okinawa-taketomi-island_3.jpg"
-    ]
+    ],
+    "lat": 24.32972,
+    "lon": 124.08667
   },
   {
     "id": "okinawa-cape-zanpa",
@@ -5697,6 +6151,8 @@
       "/assets/images/okinawa-cape-zanpa_1.jpg",
       "/assets/images/okinawa-cape-zanpa_2.jpg",
       "/assets/images/okinawa-cape-zanpa_3.jpg"
-    ]
+    ],
+    "lat": 26.40814,
+    "lon": 127.74219
   }
 ]
