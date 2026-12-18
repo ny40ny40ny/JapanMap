@@ -459,10 +459,10 @@ button, input, textarea, select {
 }
 
 .typo-popover {
-  position: fixed;
-  top: 58px;
-  right: 8px;
-  width: min(286px, calc(100vw - 16px));
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 292px;
   z-index: 65;
   padding: 12px 13px;
   border-radius: 14px;
@@ -2956,5 +2956,364 @@ button, input, textarea, select {
   }
   .region-bar {
     top: 52px;
+  }
+}
+
+/* ==================== Parallel Mode Switcher, Unified Settings & Railway Mode ==================== */
+.mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(27, 45, 66, 0.08);
+  border: 1px solid rgba(27, 45, 66, 0.1);
+  gap: 3px;
+  flex-shrink: 0;
+}
+.mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.mode-tab:hover {
+  color: var(--ink);
+}
+.mode-tab.active {
+  background: #fff;
+  color: var(--vermilion);
+  box-shadow: 0 2px 6px rgba(24, 42, 66, 0.12);
+}
+.mode-tab[data-app-mode="railway"].active {
+  color: #0052a5;
+}
+.mode-tab-short {
+  display: none;
+}
+
+/* Unified Settings Gear Button & Popover (Desktop + Mobile) */
+.settings-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.settings-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.settings-btn svg {
+  width: 17px;
+  height: 17px;
+  transition: transform 0.25s ease;
+}
+.settings-btn.active svg {
+  transform: rotate(45deg);
+}
+
+/* Railway Category Filter Bar */
+.rail-filter-bar {
+  position: fixed;
+  top: 76px;
+  left: 16px;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: rgba(250, 248, 243, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: var(--shadow-sm);
+}
+.rail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid rgba(27, 45, 66, 0.12);
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+.rail-chip:hover {
+  border-color: #0052a5;
+  color: #0052a5;
+}
+.rail-chip.active {
+  background: #1b2d42;
+  border-color: #1b2d42;
+  color: #fff;
+}
+.rdot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.rdot-shinkansen { background: #0052a5; }
+.rdot-jr { background: #008c45; }
+.rdot-subway { background: #e5171f; }
+.rdot-private { background: #7b3f8c; }
+.rdot-third { background: #168aad; }
+.rdot-tram { background: #d64933; }
+
+/* Railway Drawer Components */
+.rail-inline-filter {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ink-faint);
+  background: #fff;
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+  flex-shrink: 0;
+}
+.rail-inline-filter:focus {
+  border-color: #0052a5;
+}
+
+.rail-line-card {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px 11px 16px;
+  border-radius: 13px;
+  background: #fff;
+  border: 1px solid rgba(27, 45, 66, 0.1);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.rail-line-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(0, 82, 165, 0.35);
+  box-shadow: 0 6px 16px rgba(24, 42, 66, 0.08);
+}
+.rail-line-stripe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+}
+.rail-line-info {
+  min-width: 0;
+  flex: 1;
+}
+.rail-line-name {
+  font-family: var(--font-serif);
+  font-size: calc(15px * var(--font-scale));
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+}
+.rail-line-op {
+  font-size: calc(11.5px * var(--font-scale));
+  color: var(--ink-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-line-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.rail-cat-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  color: #fff;
+}
+.rail-stn-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.rail-tab-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.rail-tab-btn {
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--ink-faint);
+  background: #fff;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rail-tab-btn.active {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+}
+
+.rail-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding-left: 18px;
+}
+.rail-timeline::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  border-radius: 99px;
+  background: var(--line-col, #0052a5);
+  opacity: 0.78;
+}
+.rail-stn-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  transition: background 0.12s;
+}
+.rail-stn-item:hover {
+  background: rgba(27, 45, 66, 0.06);
+}
+.rail-stn-item.active {
+  background: #eef4fa;
+}
+.rail-stn-item::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid var(--line-col, #0052a5);
+}
+.rail-stn-item.hub::before {
+  width: 12px;
+  height: 12px;
+  left: -16px;
+  border-width: 3px;
+}
+.rail-stn-name {
+  font-size: calc(13.5px * var(--font-scale));
+  font-weight: 700;
+}
+.rail-transfer-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(36, 71, 110, 0.1);
+  color: var(--indigo);
+  white-space: nowrap;
+}
+
+.rail-transfer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .settings-btn {
+    width: 30px;
+    height: 30px;
+  }
+  .settings-btn svg {
+    width: 15px;
+    height: 15px;
+  }
+  .typo-popover {
+    position: fixed;
+    top: 52px;
+    right: 0;
+    width: min(286px, calc(100vw - 16px));
+  }
+  /* Move parallel Mode Switcher cleanly to top-left below compact top-bar (inside contain:layout) */
+  .mode-switcher {
+    position: fixed;
+    top: 52px;
+    left: 0;
+    z-index: 35;
+    padding: 2px;
+    border-radius: 11px;
+    background: rgba(250, 248, 243, 0.96);
+    box-shadow: var(--shadow-sm);
+  }
+  .mode-tab {
+    height: 28px;
+    padding: 0 7px;
+    font-size: 11px;
+    gap: 3px;
+  }
+  .mode-tab-full {
+    display: none;
+  }
+  .mode-tab-short {
+    display: inline;
+  }
+  /* Region & Rail filter bars sit right beside the Mode Switcher on the exact same row (top: 60px)! */
+  .region-bar,
+  .rail-filter-bar {
+    top: 60px;
+    left: 132px;
+    right: 8px;
+    padding: 3px 5px;
+    gap: 4px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .rail-filter-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .rail-chip {
+    flex-shrink: 0;
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+  .group-filter-banner {
+    top: 98px;
   }
 }

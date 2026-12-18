@@ -83,13 +83,30 @@
     graticulePath: null,
 
     // View & interaction state
-    mode: "japan", // 'japan' | 'prefecture' | 'favorites'
+    appMode: "attractions", // 'attractions' | 'railway'
+    mode: "japan", // 'japan' | 'prefecture' | 'favorites' | 'groups'
     activeRegion: "all",
     selectedPrefCode: null,
     selectedMuniCode: null,
     includeIslands: false,
     showAllInPref: false,
     activeDetailId: null,
+
+    // Railway Mode data & state (lazy-loaded on first switch to railway mode)
+    railLoaded: false,
+    railLoading: false,
+    rawRailMeta: null,
+    rawRailLines: [],
+    rawRailStations: [],
+    railCompiledLines: [],
+    railCompiledById: new Map(),
+    railCompiledStations: [],
+    railBatches: [],
+    activeRailCat: "all",
+    selectedRailLineId: null,
+    selectedRailStationIdx: null,
+    railDrawerTab: "stations", // 'stations' | 'nearby'
+    railFilterText: "",
 
     // Hover state (only redraws when target actually changes!)
     hoverTarget: null, // { type: 'pref'|'muni'|'pin'|'inset', code }
@@ -151,9 +168,12 @@
     loading: document.getElementById("loading-overlay"),
     tooltip: document.getElementById("map-tooltip"),
     breadcrumb: document.getElementById("breadcrumb"),
+    modeSwitcher: document.getElementById("mode-switcher"),
     regionBar: document.getElementById("region-bar"),
+    railFilterBar: document.getElementById("rail-filter-bar"),
     btnHome: document.getElementById("btn-home"),
     btnBackJapan: document.getElementById("btn-back-japan"),
+    btnRailList: document.getElementById("btn-rail-list"),
     btnToggleIslands: document.getElementById("btn-toggle-islands"),
     btnZoomIn: document.getElementById("btn-zoom-in"),
     btnZoomOut: document.getElementById("btn-zoom-out"),
@@ -171,11 +191,8 @@
     favCount: document.getElementById("fav-count"),
     btnGroups: document.getElementById("btn-groups"),
     groupsCount: document.getElementById("groups-count"),
-    langSelect: document.getElementById("lang-select"),
-    mobileLangBadge: document.getElementById("mobile-lang-badge"),
-    fontSelect: document.getElementById("font-select"),
-    btnMobileTypo: document.getElementById("btn-mobile-typo"),
-    mobileSizeBadge: document.getElementById("mobile-size-badge"),
+    settingsWrap: document.getElementById("settings-wrap"),
+    btnSettings: document.getElementById("btn-settings"),
     typoPopover: document.getElementById("typo-popover"),
 
     // Auth & Groups UI elements
@@ -354,13 +371,9 @@
   function syncLangControlsUI() {
     const mod = i18n();
     const lang = mod ? mod.getLang() : "zh-TW";
-    if (el.langSelect) el.langSelect.value = lang;
     document.querySelectorAll(".lang-opt").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.langOpt === lang);
     });
-    if (el.mobileLangBadge) {
-      el.mobileLangBadge.textContent = lang === "en" ? "EN" : lang === "ja" ? "日" : "繁";
-    }
   }
 
   async function switchLanguage(lang) {
@@ -372,9 +385,19 @@
   }
 
   function refreshAllDynamicUI() {
+    if (el.searchInput) {
+      el.searchInput.placeholder = state.appMode === "railway"
+        ? t("rail.searchPlaceholder")
+        : t("search.placeholder");
+    }
     updateBreadcrumb();
     updateGroupFilterBanner();
-    if (state.mode === "prefecture" && state.selectedPrefCode) {
+    if (state.appMode === "railway" && state.mode !== "favorites" && state.mode !== "groups") {
+      if (!el.drawer.classList.contains("closed")) {
+        renderRailwayDrawer();
+      }
+      updateRailHintText();
+    } else if (state.mode === "prefecture" && state.selectedPrefCode) {
       rebuildActivePins(state.selectedPrefCode);
       renderPrefectureDrawer();
       const pref = state.prefByCode.get(state.selectedPrefCode);
@@ -439,7 +462,6 @@
   function applyFontTheme(themeKey) {
     const key = CANVAS_FONT_MAP[themeKey] ? themeKey : "editorial";
     document.documentElement.dataset.font = key;
-    if (el.fontSelect) el.fontSelect.value = key;
     document.querySelectorAll(".font-opt").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.fontOpt === key);
     });
@@ -458,9 +480,6 @@
     document.querySelectorAll(".size-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.size === key);
     });
-    if (el.mobileSizeBadge) {
-      el.mobileSizeBadge.textContent = FONT_SIZE_LABELS[key];
-    }
     try {
       localStorage.setItem("japanmap_font_size", key);
     } catch (_) {}
@@ -868,6 +887,10 @@
 
   function renderFrame() {
     if (!ctx) return;
+    if (state.appMode === "railway") {
+      renderRailwayFrame();
+      return;
+    }
     const { k, tx, ty } = state.cam;
 
     // 1. Sea background gradient (screen space)
@@ -1066,10 +1089,10 @@
     ctx.closePath();
   }
 
-  function drawOkinawaInset(isHovered) {
+  function drawOkinawaInset(isHovered, isRailMode = false) {
     const box = getInsetBox();
     const compact = box.w < 140;
-    const dimmed = state.activeRegion !== "all" && state.activeRegion !== "kyushu";
+    const dimmed = !isRailMode && state.activeRegion !== "all" && state.activeRegion !== "kyushu";
     ctx.save();
     ctx.globalAlpha = dimmed ? 0.3 : 1;
 
@@ -1097,16 +1120,15 @@
 
     ctx.font = `500 ${compact ? 9.5 : 10.5}px ${bodyFont}`;
     ctx.fillStyle = "#5b6d82";
-    ctx.fillText(
-      compact ? t("map.okinawaInsetSubCompact", { n: okiCnt }) : t("map.okinawaInsetSub", { n: okiCnt }),
-      box.x + (compact ? 8 : 12),
-      box.y + (compact ? 29 : 37)
-    );
+    const subTxt = isRailMode
+      ? (compact ? "ゆいレール" : t("rail.okinawaRailSub"))
+      : (compact ? t("map.okinawaInsetSubCompact", { n: okiCnt }) : t("map.okinawaInsetSub", { n: okiCnt }));
+    ctx.fillText(subTxt, box.x + (compact ? 8 : 12), box.y + (compact ? 29 : 37));
 
     if (state.okinawaInsetPath) {
-      ctx.fillStyle = isHovered ? REGION_HOVER_COLORS.kyushu : REGION_COLORS.kyushu;
+      ctx.fillStyle = isRailMode ? "#f5f2eb" : (isHovered ? REGION_HOVER_COLORS.kyushu : REGION_COLORS.kyushu);
       ctx.fill(state.okinawaInsetPath);
-      ctx.strokeStyle = isHovered ? "#c84b31" : "#ffffff";
+      ctx.strokeStyle = isHovered ? "#c84b31" : (isRailMode ? "#c84b31" : "#ffffff");
       ctx.lineWidth = 0.9;
       ctx.stroke(state.okinawaInsetPath);
     }
@@ -1173,6 +1195,9 @@
   }
 
   function hitTest(sx, sy) {
+    if (state.appMode === "railway") {
+      return hitTestRailway(sx, sy);
+    }
     const { k, tx, ty } = state.cam;
     const isPrefMode = state.mode === "prefecture" && state.selectedPrefCode;
 
@@ -1620,6 +1645,29 @@
   }
 
   function buildTooltipHtml(hit) {
+    if (hit.type === "railLine") {
+      const l = state.railCompiledById.get(hit.id);
+      if (!l) return "";
+      return `
+        <div class="tt-title"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(l.col)};margin-right:6px"></span>${escapeHtml(l.name)}</div>
+        <div class="tt-sub">${escapeHtml(railCatLabel(l.cat))} · ${escapeHtml(railClassLabel(l.rc))}</div>
+        <div class="tt-badge">${escapeHtml(t("rail.tooltipLineSub", { op: l.op, n: l.stns.length }))}</div>
+      `;
+    }
+    if (hit.type === "railStation") {
+      const s = state.railCompiledStations[hit.idx];
+      if (!s) return "";
+      return `
+        <div class="tt-title">🚉 ${escapeHtml(s.name)}</div>
+        <div class="tt-badge">${escapeHtml(t("rail.tooltipStationSub", { n: s.lines.length }))}</div>
+      `;
+    }
+    if (hit.type === "railOkinawa") {
+      return `
+        <div class="tt-title">${escapeHtml(t("map.okinawaInsetTitle"))}</div>
+        <div class="tt-badge">${escapeHtml(t("rail.okinawaRailSub"))}</div>
+      `;
+    }
     if (hit.type === "inset" || hit.type === "pref") {
       const p = state.prefByCode.get(hit.code);
       if (!p) return "";
@@ -1652,6 +1700,19 @@
   function handleCanvasClick(hit) {
     if (!hit) return;
     hideTooltip();
+    if (hit.type === "railOkinawa") {
+      const yui = state.railCompiledLines.find((l) => l.name.includes("沖縄都市モノレール"));
+      if (yui) selectRailLine(yui.id, { focus: true });
+      return;
+    }
+    if (hit.type === "railStation") {
+      selectRailStation(hit.idx, { pan: true });
+      return;
+    }
+    if (hit.type === "railLine") {
+      selectRailLine(hit.id, { focus: false });
+      return;
+    }
     if (hit.type === "inset" || hit.type === "pref") {
       selectPrefecture(hit.code);
     } else if (hit.type === "pin" || hit.type === "muni") {
@@ -1662,6 +1723,45 @@
   /* -------------------- Breadcrumb -------------------- */
   function updateBreadcrumb() {
     const parts = [];
+    if (state.appMode === "railway" && state.mode !== "favorites" && state.mode !== "groups") {
+      const hasSel = state.selectedRailLineId != null || state.selectedRailStationIdx != null;
+      parts.push(`<button class="crumb-btn${!hasSel ? " active" : ""}" data-crumb="rail-all">${escapeHtml(t("rail.overviewTitle"))}</button>`);
+      if (state.selectedRailLineId != null) {
+        const l = state.railCompiledById.get(state.selectedRailLineId);
+        if (l) {
+          parts.push(`<span class="crumb-sep">›</span>`);
+          parts.push(`<button class="crumb-btn${state.selectedRailStationIdx == null ? " active" : ""}" data-crumb="rail-line">${escapeHtml(l.name)}</button>`);
+        }
+      }
+      if (state.selectedRailStationIdx != null) {
+        const s = state.railCompiledStations[state.selectedRailStationIdx];
+        if (s) {
+          parts.push(`<span class="crumb-sep">›</span>`);
+          parts.push(`<button class="crumb-btn active">${escapeHtml(s.name)}</button>`);
+        }
+      }
+      el.breadcrumb.innerHTML = parts.join("");
+      el.breadcrumb.querySelectorAll("[data-crumb='rail-all']").forEach((b) =>
+        b.addEventListener("click", () => {
+          state.selectedRailLineId = null;
+          state.selectedRailStationIdx = null;
+          renderRailwayDrawer();
+          updateBreadcrumb();
+          updateRailHintText();
+          resetToJapanCamera();
+        })
+      );
+      el.breadcrumb.querySelectorAll("[data-crumb='rail-line']").forEach((b) =>
+        b.addEventListener("click", () => {
+          state.selectedRailStationIdx = null;
+          renderRailwayDrawer();
+          updateBreadcrumb();
+          scheduleRender();
+        })
+      );
+      return;
+    }
+
     parts.push(`<button class="crumb-btn${state.mode === "japan" ? " active" : ""}" data-crumb="japan">${escapeHtml(t("breadcrumb.japan"))}</button>`);
 
     if (state.mode === "favorites") {
@@ -2631,12 +2731,860 @@
     else window.addEventListener("firebase-client-ready", attach, { once: true });
   }
 
+  /* ==================== Railway Mode Engine (All 607 Operating Lines & 9,048 Stations) ==================== */
+  const RAIL_CAT_DRAW_ORDER = { third: 0, private: 1, jr: 2, tram: 3, subway: 4, shinkansen: 5 };
+  const RAIL_CAT_PRIORITY = { shinkansen: 5, subway: 4, tram: 3, jr: 2, private: 1, third: 0 };
+
+  function railCatLabel(cat) {
+    const map = {
+      shinkansen: "rail.catShinkansen",
+      jr: "rail.catJr",
+      subway: "rail.catSubway",
+      private: "rail.catPrivate",
+      third: "rail.catThird",
+      tram: "rail.catTram",
+    };
+    return t(map[cat] || "rail.catPrivate");
+  }
+
+  function railClassLabel(rc) {
+    return t(`rail.rc${rc}`);
+  }
+
+  function updateRailHintText() {
+    if (state.appMode !== "railway") return;
+    if (state.selectedRailLineId != null) {
+      const l = state.railCompiledById.get(state.selectedRailLineId);
+      if (l) {
+        el.mapHintText.textContent = t("rail.hintLine", { name: l.name, n: l.stns.length });
+        return;
+      }
+    }
+    el.mapHintText.textContent = t("rail.hintOverview", {
+      lines: state.railCompiledLines.length || 607,
+      stations: state.railCompiledStations.length || 9048,
+    });
+  }
+
+  async function ensureRailwayDataLoaded() {
+    if (state.railLoaded || state.railLoading) return;
+    state.railLoading = true;
+    el.loading.classList.remove("hidden", "done");
+    const pEl = el.loading.querySelector("p");
+    if (pEl) pEl.textContent = t("rail.loading");
+    try {
+      const [linesPayload, stationsArr] = await Promise.all([
+        fetch("/data/rail_lines.json").then((r) => r.json()),
+        fetch("/data/rail_stations.json").then((r) => r.json()),
+      ]);
+      state.rawRailMeta = linesPayload.meta || null;
+      state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
+      state.rawRailStations = Array.isArray(stationsArr) ? stationsArr : [];
+      compileAllRailways();
+      state.railLoaded = true;
+    } catch (err) {
+      console.error("Failed to load railway data:", err);
+    } finally {
+      state.railLoading = false;
+      el.loading.classList.add("done");
+      setTimeout(() => el.loading.classList.add("hidden"), 180);
+    }
+  }
+
+  function compileAllRailways() {
+    if (!state.rawRailLines.length) return;
+    const compiledLines = [];
+    const byId = new Map();
+    const batchMap = new Map();
+
+    for (let i = 0; i < state.rawRailLines.length; i++) {
+      const raw = state.rawRailLines[i];
+      const path = new Path2D();
+      const projSegs = [];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+      for (let sIdx = 0; sIdx < raw.segs.length; sIdx++) {
+        const flat = raw.segs[sIdx];
+        const pFlat = new Float32Array(flat.length);
+        for (let j = 0; j < flat.length; j += 2) {
+          const [px, py] = project(flat[j], flat[j + 1]);
+          pFlat[j] = px;
+          pFlat[j + 1] = py;
+          if (j === 0) path.moveTo(px, py);
+          else path.lineTo(px, py);
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+        projSegs.push(pFlat);
+      }
+
+      const item = {
+        id: raw.id,
+        name: raw.name,
+        op: raw.op,
+        cat: raw.cat,
+        rc: raw.rc,
+        col: raw.col,
+        path2d: path,
+        bbox: [minX, minY, maxX, maxY],
+        projSegs,
+        stns: raw.stns || [],
+        nearAtts: raw.nearAtts || [],
+      };
+      compiledLines.push(item);
+      byId.set(item.id, item);
+
+      const bKey = `${item.cat}|${item.col}`;
+      let batch = batchMap.get(bKey);
+      if (!batch) {
+        batch = { cat: item.cat, col: item.col, path2d: new Path2D() };
+        batchMap.set(bKey, batch);
+      }
+      batch.path2d.addPath(path);
+    }
+
+    const batches = Array.from(batchMap.values()).sort(
+      (a, b) => (RAIL_CAT_DRAW_ORDER[a.cat] || 0) - (RAIL_CAT_DRAW_ORDER[b.cat] || 0)
+    );
+
+    const compiledStns = new Array(state.rawRailStations.length);
+    for (let i = 0; i < state.rawRailStations.length; i++) {
+      const s = state.rawRailStations[i];
+      const [px, py] = project(s[1], s[2]);
+      compiledStns[i] = { idx: i, name: s[0], x: px, y: py, lines: s[3] || [] };
+    }
+
+    state.railCompiledLines = compiledLines;
+    state.railCompiledById = byId;
+    state.railBatches = batches;
+    state.railCompiledStations = compiledStns;
+  }
+
+  function renderRailwayFrame() {
+    const { k, tx, ty } = state.cam;
+    const hover = state.hoverTarget;
+
+    // 1. Calm sea backdrop
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = ctx.createRadialGradient(
+      stageWidth * 0.4, stageHeight * 0.45, 40,
+      stageWidth * 0.48, stageHeight * 0.5, Math.max(stageWidth, stageHeight) * 0.8
+    );
+    bg.addColorStop(0, "#ebf2f7");
+    bg.addColorStop(0.7, "#dce8f0");
+    bg.addColorStop(1, "#cedee9");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, stageWidth, stageHeight);
+
+    // 2. Map-space transform
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    if (state.graticulePath) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(36, 71, 110, 0.06)";
+      ctx.lineWidth = 0.8 / k;
+      ctx.setLineDash([3 / k, 5 / k]);
+      ctx.stroke(state.graticulePath);
+      ctx.restore();
+    }
+
+    const viewMinX = -tx / k;
+    const viewMinY = -ty / k;
+    const viewMaxX = (stageWidth - tx) / k;
+    const viewMaxY = (stageHeight - ty) / k;
+
+    // 3. Soft cartographic land silhouette so all 607 colored rail tracks pop cleanly!
+    for (let i = 0; i < state.prefItems.length; i++) {
+      const item = state.prefItems[i];
+      const b = item.bbox;
+      if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
+      ctx.fillStyle = "#f5f2eb";
+      ctx.fill(item.path2d);
+      ctx.strokeStyle = "#d9d4c7";
+      ctx.lineWidth = 0.85 / k;
+      ctx.stroke(item.path2d);
+    }
+
+    // 4. Batched 60fps rendering of ALL 607 operating railways (~30 stroke calls total!)
+    const hasLineSel = state.selectedRailLineId != null;
+    const activeCat = state.activeRailCat;
+
+    for (let i = 0; i < state.railBatches.length; i++) {
+      const b = state.railBatches[i];
+      const isCatMatch = activeCat === "all" || b.cat === activeCat;
+      const isShink = b.cat === "shinkansen";
+
+      let alpha = 0.88;
+      if (!isCatMatch) alpha = 0.07;
+      else if (hasLineSel) alpha = isShink ? 0.24 : 0.14;
+      else if (k < 2.2 && !isShink) alpha = b.cat === "jr" ? 0.56 : 0.42;
+
+      const basePx = isShink
+        ? Math.min(4.6, 2.4 + Math.log2(Math.max(1, k)) * 0.65)
+        : (b.cat === "subway" || b.cat === "tram")
+          ? Math.min(3.2, 1.15 + Math.log2(Math.max(1, k)) * 0.45)
+          : Math.min(2.8, 1.1 + Math.log2(Math.max(1, k)) * 0.4);
+
+      ctx.globalAlpha = alpha;
+      if (isShink && isCatMatch && !hasLineSel) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.lineWidth = (basePx + 2.2) / k;
+        ctx.stroke(b.path2d);
+      }
+      ctx.strokeStyle = b.col;
+      ctx.lineWidth = basePx / k;
+      ctx.stroke(b.path2d);
+
+      if (isShink && isCatMatch && !hasLineSel) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+        ctx.lineWidth = Math.max(0.9, basePx * 0.34) / k;
+        ctx.setLineDash([7 / k, 7 / k]);
+        ctx.stroke(b.path2d);
+        ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // 5. Hovered rail line highlight
+    if (hover && hover.type === "railLine" && hover.id !== state.selectedRailLineId) {
+      const hl = state.railCompiledById.get(hover.id);
+      if (hl) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+        ctx.lineWidth = 6.2 / k;
+        ctx.stroke(hl.path2d);
+        ctx.strokeStyle = hl.col;
+        ctx.lineWidth = 3.6 / k;
+        ctx.stroke(hl.path2d);
+      }
+    }
+
+    // 6. Selected rail line luminous highlight
+    const selLine = hasLineSel ? state.railCompiledById.get(state.selectedRailLineId) : null;
+    if (selLine) {
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.98)";
+      ctx.lineWidth = 7.4 / k;
+      ctx.stroke(selLine.path2d);
+      ctx.strokeStyle = selLine.col;
+      ctx.lineWidth = 4.4 / k;
+      ctx.stroke(selLine.path2d);
+      if (selLine.cat === "shinkansen") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.lineWidth = 1.4 / k;
+        ctx.setLineDash([8 / k, 8 / k]);
+        ctx.stroke(selLine.path2d);
+        ctx.restore();
+      }
+    }
+
+    // 7. Screen-space crisp labels, stations & Okinawa inset
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
+    const fScale = getActiveFontScale();
+
+    // Soft prefecture labels for geographic context when zoomed out
+    if (k < 3.6) {
+      const pFontPx = Math.min(12.5, Math.max(9.5, 10.5 * Math.pow(k, 0.2))) * fScale;
+      ctx.font = `700 ${pFontPx}px ${mapFont}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.globalAlpha = Math.max(0.18, 0.44 - (k - 1) * 0.08);
+      for (let i = 0; i < state.prefItems.length; i++) {
+        const item = state.prefItems[i];
+        if (item.code === "47") continue;
+        const sx = item.labelPos[0] * k + tx;
+        const sy = item.labelPos[1] * k + ty;
+        if (sx < -40 || sx > stageWidth + 40 || sy < 50 || sy > stageHeight + 30) continue;
+        const lbl = prefShortName(item.meta);
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.strokeText(lbl, sx, sy);
+        ctx.fillStyle = "#3a4f66";
+        ctx.fillText(lbl, sx, sy);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Screen-space collision grid for crisp non-overlapping station labels
+    const occupied = new Set();
+    const tryLabel = (text, sx, sy, color, isBold) => {
+      const gx = Math.floor(sx / 68);
+      const gy = Math.floor(sy / 19);
+      const key = `${gx},${gy}`;
+      if (occupied.has(key)) return;
+      occupied.add(key);
+      occupied.add(`${gx + 1},${gy}`);
+      const px = Math.round((isBold ? 11.2 : 10) * fScale * 10) / 10;
+      ctx.font = `${isBold ? 700 : 600} ${px}px ${mapFont}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.strokeText(text, sx + 7, sy);
+      ctx.fillStyle = color;
+      ctx.fillText(text, sx + 7, sy);
+    };
+
+    // Draw viewport stations when zoomed in (LOD: hubs at k>=5, all 9,048 stations at k>=10.5)
+    if (k >= 5.0 && state.railCompiledStations.length) {
+      const showAllStns = k >= 10.5;
+      for (let i = 0; i < state.railCompiledStations.length; i++) {
+        const s = state.railCompiledStations[i];
+        if (s.x < viewMinX || s.x > viewMaxX || s.y < viewMinY || s.y > viewMaxY) continue;
+        const isHub = s.lines.length >= 2;
+        if (!showAllStns && !isHub) continue;
+        if (activeCat !== "all" && !s.lines.some((lid) => {
+          const ll = state.railCompiledById.get(lid);
+          return ll && ll.cat === activeCat;
+        })) continue;
+
+        const sx = s.x * k + tx;
+        const sy = s.y * k + ty;
+        ctx.beginPath();
+        ctx.arc(sx, sy, isHub ? 3.8 : 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.lineWidth = isHub ? 1.8 : 1.3;
+        ctx.strokeStyle = isHub ? "#1b2d42" : "#5b6d82";
+        ctx.stroke();
+
+        if (isHub || k >= 14) {
+          tryLabel(s.name, sx, sy, isHub ? "#1b2d42" : "#44566a", isHub);
+        }
+      }
+    }
+
+    // Always draw ALL station dots & labels for the selected rail line!
+    if (selLine) {
+      const stnIds = selLine.stns;
+      const step = stnIds.length > 25 && k < 4 ? Math.ceil(stnIds.length / 14) : 1;
+      for (let i = 0; i < stnIds.length; i++) {
+        const s = state.railCompiledStations[stnIds[i]];
+        if (!s) continue;
+        const sx = s.x * k + tx;
+        const sy = s.y * k + ty;
+        if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
+        const isHub = s.lines.length >= 2;
+        const isSelStn = state.selectedRailStationIdx === s.idx;
+
+        ctx.beginPath();
+        ctx.arc(sx, sy, isSelStn ? 6.5 : (isHub ? 4.8 : 3.6), 0, Math.PI * 2);
+        ctx.fillStyle = isSelStn ? "#c84b31" : "#ffffff";
+        ctx.fill();
+        ctx.lineWidth = isSelStn ? 2.4 : 2.0;
+        ctx.strokeStyle = isSelStn ? "#ffffff" : selLine.col;
+        ctx.stroke();
+
+        if (isSelStn || i === 0 || i === stnIds.length - 1 || i % step === 0 || k >= 6) {
+          tryLabel(s.name, sx, sy, isSelStn ? "#c84b31" : "#1b2d42", true);
+        }
+      }
+    }
+
+    // Selected station highlight ring (even if no line selected)
+    if (state.selectedRailStationIdx != null) {
+      const s = state.railCompiledStations[state.selectedRailStationIdx];
+      if (s) {
+        const sx = s.x * k + tx;
+        const sy = s.y * k + ty;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(200, 75, 49, 0.22)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#c84b31";
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+        tryLabel(s.name, sx, sy, "#c84b31", true);
+      }
+    }
+
+    // Okinawa Inset Box in nationwide zoom
+    if (k < 2.2) {
+      drawOkinawaInset(hover && hover.type === "railOkinawa", true);
+    }
+  }
+
+  function distToSegmentSq(px, py, ax, ay, bx, by) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) return (px - ax) * (px - ax) + (py - ay) * (py - ay);
+    let u = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+    if (u < 0) u = 0;
+    else if (u > 1) u = 1;
+    const cx = ax + u * dx;
+    const cy = ay + u * dy;
+    return (px - cx) * (px - cx) + (py - cy) * (py - cy);
+  }
+
+  function hitTestRailway(sx, sy) {
+    const { k, tx, ty } = state.cam;
+
+    // 1. Okinawa Inset box when zoomed out
+    if (k < 2.2) {
+      const box = getInsetBox();
+      if (sx >= box.x && sx <= box.x + box.w && sy >= box.y && sy <= box.y + box.h) {
+        return { type: "railOkinawa", code: "47" };
+      }
+    }
+
+    const mx = (sx - tx) / k;
+    const my = (sy - ty) / k;
+
+    // 2. Check stations on selected line first, then visible hubs/stations when zoomed in
+    const stnHitR = (isMobileViewport() ? 16 : 12) / k;
+    const stnHitRSq = stnHitR * stnHitR;
+
+    if (state.selectedRailLineId != null) {
+      const selLine = state.railCompiledById.get(state.selectedRailLineId);
+      if (selLine) {
+        let bestIdx = -1, bestD = stnHitRSq;
+        for (let i = 0; i < selLine.stns.length; i++) {
+          const s = state.railCompiledStations[selLine.stns[i]];
+          if (!s) continue;
+          const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
+          if (d < bestD) { bestD = d; bestIdx = s.idx; }
+        }
+        if (bestIdx !== -1) return { type: "railStation", idx: bestIdx, code: `s-${bestIdx}` };
+      }
+    }
+
+    if (k >= 5.0 && state.railCompiledStations.length) {
+      const showAllStns = k >= 10.5;
+      let bestIdx = -1, bestD = stnHitRSq;
+      for (let i = 0; i < state.railCompiledStations.length; i++) {
+        const s = state.railCompiledStations[i];
+        if (!showAllStns && s.lines.length < 2) continue;
+        if (Math.abs(mx - s.x) > stnHitR || Math.abs(my - s.y) > stnHitR) continue;
+        const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
+        if (d < bestD) { bestD = d; bestIdx = s.idx; }
+      }
+      if (bestIdx !== -1) return { type: "railStation", idx: bestIdx, code: `s-${bestIdx}` };
+    }
+
+    // 3. O(1) BBox-pruned rail line hit-testing
+    const tol = (isMobileViewport() ? 13 : 9) / k;
+    const tolSq = tol * tol;
+    let bestLine = null;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < state.railCompiledLines.length; i++) {
+      const l = state.railCompiledLines[i];
+      if (state.activeRailCat !== "all" && l.cat !== state.activeRailCat) continue;
+      const b = l.bbox;
+      if (mx < b[0] - tol || mx > b[2] + tol || my < b[1] - tol || my > b[3] + tol) continue;
+
+      let minD = tolSq;
+      for (let sIdx = 0; sIdx < l.projSegs.length; sIdx++) {
+        const pts = l.projSegs[sIdx];
+        for (let j = 0; j < pts.length - 2; j += 2) {
+          const d = distToSegmentSq(mx, my, pts[j], pts[j + 1], pts[j + 2], pts[j + 3]);
+          if (d < minD) minD = d;
+        }
+      }
+      if (minD < tolSq) {
+        // Favor higher-priority categories slightly when lines share exact track corridor
+        const prioBoost = (RAIL_CAT_PRIORITY[l.cat] || 0) * (tolSq * 0.06);
+        const score = minD - prioBoost;
+        if (score < bestScore) {
+          bestScore = score;
+          bestLine = l;
+        }
+      }
+    }
+
+    if (bestLine) return { type: "railLine", id: bestLine.id, code: `l-${bestLine.id}` };
+    return null;
+  }
+
+  function selectRailLine(lineId, opts = { focus: true }) {
+    const l = state.railCompiledById.get(lineId);
+    if (!l) return;
+    state.selectedRailLineId = lineId;
+    state.selectedRailStationIdx = null;
+    state.railDrawerTab = "stations";
+    state.mode = "japan";
+    el.btnFavorites.classList.remove("active");
+    if (el.btnGroups) el.btnGroups.classList.remove("active");
+
+    openDrawer();
+    if (opts.focus !== false) {
+      zoomToBbox(l.bbox, { drawerOpen: true, padding: 48, duration: 360 });
+    }
+    updateBreadcrumb();
+    updateRailHintText();
+    renderRailwayDrawer();
+    scheduleRender();
+  }
+
+  function selectRailStation(stnIdx, opts = { pan: true }) {
+    const s = state.railCompiledStations[stnIdx];
+    if (!s) return;
+    state.selectedRailStationIdx = stnIdx;
+    state.mode = "japan";
+    el.btnFavorites.classList.remove("active");
+    if (el.btnGroups) el.btnGroups.classList.remove("active");
+
+    if (opts.pan) {
+      const targetK = Math.max(state.cam.k, 14);
+      const insets = getViewportInsets(true);
+      const centerX = (stageWidth - insets.right) / 2;
+      const centerY = insets.top + (stageHeight - insets.top - insets.bottom) / 2;
+      animateCameraTo(targetK, centerX - targetK * s.x, centerY - targetK * s.y, 320);
+    }
+
+    openDrawer();
+    updateBreadcrumb();
+    renderRailwayDrawer();
+    scheduleRender();
+  }
+
+  function setRailCategoryFilter(cat) {
+    state.activeRailCat = cat;
+    document.querySelectorAll(".rail-chip").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.railCat === cat);
+    });
+    if (state.selectedRailLineId != null) {
+      const l = state.railCompiledById.get(state.selectedRailLineId);
+      if (l && cat !== "all" && l.cat !== cat) {
+        state.selectedRailLineId = null;
+        state.selectedRailStationIdx = null;
+      }
+    }
+    if (state.appMode === "railway" && !el.drawer.classList.contains("closed") && state.mode !== "favorites" && state.mode !== "groups") {
+      renderRailwayDrawer();
+    }
+    updateBreadcrumb();
+    scheduleRender();
+  }
+
+  function renderRailwayDrawer() {
+    el.districtStrip.classList.add("hidden");
+    el.drawerBody.scrollTop = 0;
+    if (el.drawerScrollWrap) el.drawerScrollWrap.scrollTop = 0;
+
+    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+
+    // View C: Selected Station (Shows all transfer lines + nearby spots)
+    if (state.selectedRailStationIdx != null) {
+      const s = state.railCompiledStations[state.selectedRailStationIdx];
+      if (!s) return;
+      const servingLines = s.lines.map((lid) => state.railCompiledById.get(lid)).filter(Boolean);
+      const nearbyIds = new Set();
+      servingLines.forEach((ll) => (ll.nearAtts || []).forEach((id) => nearbyIds.add(id)));
+      const nearbyAtts = Array.from(nearbyIds).map((id) => attById.get(id)).filter(Boolean).slice(0, 10);
+
+      el.drawerKicker.textContent = t("rail.stationKicker");
+      el.drawerTitle.textContent = `🚉 ${s.name}`;
+      el.drawerSubtitle.textContent = t("rail.transfersCount", { n: servingLines.length });
+
+      el.drawerBody.innerHTML = `
+        <div class="group-detail-bar">
+          <button type="button" class="small-action-btn" id="btn-rail-stn-back">← ${escapeHtml(state.selectedRailLineId != null ? t("rail.focusLine") : t("rail.backOverview"))}</button>
+        </div>
+        <div class="drawer-section-bar">
+          <h3>${escapeHtml(t("rail.stationLinesHeading", { n: servingLines.length }))}</h3>
+        </div>
+        <div class="rail-transfer-list">
+          ${servingLines.map((ll) => buildRailLineCardHtml(ll)).join("")}
+        </div>
+        ${nearbyAtts.length ? `
+          <div class="drawer-section-bar" style="margin-top:6px;">
+            <h3>${escapeHtml(t("rail.stationNearbyHeading", { n: nearbyAtts.length }))}</h3>
+          </div>
+          ${nearbyAtts.map((a) => buildCardHtml(a, true)).join("")}
+        ` : ""}
+      `;
+
+      document.getElementById("btn-rail-stn-back").addEventListener("click", () => {
+        state.selectedRailStationIdx = null;
+        renderRailwayDrawer();
+        updateBreadcrumb();
+        scheduleRender();
+      });
+      bindRailLineCardEvents(el.drawerBody);
+      bindCardEvents(el.drawerBody);
+      return;
+    }
+
+    // View B: Selected Rail Line (Ordered Station Timeline + Nearby Attractions Tab)
+    if (state.selectedRailLineId != null) {
+      const l = state.railCompiledById.get(state.selectedRailLineId);
+      if (!l) return;
+      const nearbyAtts = (l.nearAtts || []).map((id) => attById.get(id)).filter(Boolean);
+
+      el.drawerKicker.textContent = `${railCatLabel(l.cat)} · ${railClassLabel(l.rc)}`;
+      el.drawerTitle.textContent = l.name;
+      el.drawerSubtitle.textContent = `${l.op} · ${t("rail.stationsCount", { n: l.stns.length })}`;
+
+      const bodyContent = state.railDrawerTab === "nearby"
+        ? (nearbyAtts.length
+            ? nearbyAtts.map((a) => buildCardHtml(a, true)).join("")
+            : `<div class="guide-card"><div class="guide-icon">🗾</div><p>${escapeHtml(t("rail.noNearbyAtts"))}</p></div>`)
+        : `
+          <div class="rail-timeline" style="--line-col:${escapeHtml(l.col)}">
+            ${l.stns.map((si) => {
+              const s = state.railCompiledStations[si];
+              if (!s) return "";
+              const isHub = s.lines.length >= 2;
+              return `
+                <button type="button" class="rail-stn-item${isHub ? " hub" : ""}" data-rail-stn="${si}">
+                  <span class="rail-stn-name">${escapeHtml(s.name)}</span>
+                  ${isHub ? `<span class="rail-transfer-badge">${escapeHtml(t("rail.transfersCount", { n: s.lines.length }))}</span>` : ""}
+                </button>
+              `;
+            }).join("")}
+          </div>
+        `;
+
+      el.drawerBody.innerHTML = `
+        <div class="group-detail-bar">
+          <button type="button" class="small-action-btn" id="btn-rail-back-all">← ${escapeHtml(t("rail.backOverview"))}</button>
+          <button type="button" class="group-icon-btn" id="btn-rail-focus">⌖ ${escapeHtml(t("rail.focusLine"))}</button>
+        </div>
+        <div class="rail-tab-row">
+          <button type="button" class="rail-tab-btn${state.railDrawerTab === "stations" ? " active" : ""}" data-rail-tab="stations">${escapeHtml(t("rail.tabStations", { n: l.stns.length }))}</button>
+          <button type="button" class="rail-tab-btn${state.railDrawerTab === "nearby" ? " active" : ""}" data-rail-tab="nearby">${escapeHtml(t("rail.tabNearby", { n: nearbyAtts.length }))}</button>
+        </div>
+        ${bodyContent}
+      `;
+
+      document.getElementById("btn-rail-back-all").addEventListener("click", () => {
+        state.selectedRailLineId = null;
+        state.selectedRailStationIdx = null;
+        renderRailwayDrawer();
+        updateBreadcrumb();
+        updateRailHintText();
+        scheduleRender();
+      });
+      document.getElementById("btn-rail-focus").addEventListener("click", () => {
+        zoomToBbox(l.bbox, { drawerOpen: true, padding: 48, duration: 360 });
+      });
+      el.drawerBody.querySelectorAll("[data-rail-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.railDrawerTab = btn.dataset.railTab;
+          renderRailwayDrawer();
+        });
+      });
+      el.drawerBody.querySelectorAll("[data-rail-stn]").forEach((btn) => {
+        btn.addEventListener("click", () => selectRailStation(Number(btn.dataset.railStn), { pan: true }));
+      });
+      if (state.railDrawerTab === "nearby") bindCardEvents(el.drawerBody);
+      return;
+    }
+
+    // View A: Railway Overview Directory
+    const q = (state.railFilterText || "").trim().toLowerCase();
+    const filtered = state.railCompiledLines.filter((l) => {
+      if (state.activeRailCat !== "all" && l.cat !== state.activeRailCat) return false;
+      if (!q) return true;
+      return l.name.toLowerCase().includes(q) || l.op.toLowerCase().includes(q);
+    });
+
+    el.drawerKicker.textContent = t("rail.overviewKicker");
+    el.drawerTitle.textContent = t("rail.overviewTitle");
+    el.drawerSubtitle.textContent = t("rail.overviewSub", {
+      lines: state.railCompiledLines.length,
+      stations: state.railCompiledStations.length,
+    });
+
+    const displayList = filtered.slice(0, 120);
+    el.drawerBody.innerHTML = `
+      <input type="text" class="rail-inline-filter" id="rail-inline-filter" value="${escapeHtml(state.railFilterText)}" placeholder="${escapeHtml(t("rail.filterLinesPlaceholder"))}" autocomplete="off" />
+      <div class="drawer-section-bar">
+        <h3>🚅 ${escapeHtml(t("rail.linesCount", { n: filtered.length }))}</h3>
+      </div>
+      ${displayList.map((l) => buildRailLineCardHtml(l)).join("")}
+    `;
+
+    const filterInput = document.getElementById("rail-inline-filter");
+    if (filterInput) {
+      filterInput.addEventListener("input", (e) => {
+        state.railFilterText = e.target.value;
+        const pos = e.target.selectionStart;
+        renderRailwayDrawer();
+        const nextInp = document.getElementById("rail-inline-filter");
+        if (nextInp) {
+          nextInp.focus();
+          nextInp.setSelectionRange(pos, pos);
+        }
+      });
+    }
+    bindRailLineCardEvents(el.drawerBody);
+  }
+
+  function buildRailLineCardHtml(l) {
+    return `
+      <div class="rail-line-card" data-rail-line="${l.id}">
+        <div class="rail-line-stripe" style="background:${escapeHtml(l.col)}"></div>
+        <div class="rail-line-info">
+          <div class="rail-line-name">${escapeHtml(l.name)}</div>
+          <div class="rail-line-op">${escapeHtml(l.op)} · ${escapeHtml(railClassLabel(l.rc))}</div>
+        </div>
+        <div class="rail-line-badges">
+          <span class="rail-cat-pill" style="background:${escapeHtml(l.col)}">${escapeHtml(railCatLabel(l.cat))}</span>
+          <span class="rail-stn-count">${escapeHtml(t("rail.stationsCount", { n: l.stns.length }))}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindRailLineCardEvents(container) {
+    container.querySelectorAll("[data-rail-line]").forEach((card) => {
+      card.addEventListener("click", () => selectRailLine(Number(card.dataset.railLine), { focus: true }));
+    });
+  }
+
+  async function setAppMode(nextMode) {
+    const mode = nextMode === "railway" ? "railway" : "attractions";
+    if (state.appMode === mode && (mode !== "railway" || state.railLoaded)) return;
+    state.appMode = mode;
+    state.hoverTarget = null;
+    hideTooltip();
+
+    const isRail = mode === "railway";
+    el.app.classList.toggle("mode-railway", isRail);
+    document.querySelectorAll(".mode-tab").forEach((btn) => {
+      const act = btn.dataset.appMode === mode;
+      btn.classList.toggle("active", act);
+      btn.setAttribute("aria-selected", act ? "true" : "false");
+    });
+
+    if (el.regionBar) el.regionBar.classList.toggle("hidden", isRail);
+    if (el.railFilterBar) el.railFilterBar.classList.toggle("hidden", !isRail);
+    if (el.btnRailList) el.btnRailList.classList.toggle("hidden", !isRail);
+    if (el.searchDropdown) el.searchDropdown.classList.add("hidden");
+    if (el.searchInput) {
+      el.searchInput.value = "";
+      el.searchClear.classList.add("hidden");
+      el.searchInput.placeholder = isRail ? t("rail.searchPlaceholder") : t("search.placeholder");
+    }
+
+    if (isRail) {
+      el.btnBackJapan.classList.add("hidden");
+      el.btnToggleIslands.classList.add("hidden");
+      el.btnFavorites.classList.remove("active");
+      if (el.btnGroups) el.btnGroups.classList.remove("active");
+      el.app.classList.remove("in-subview");
+      if (el.groupFilterBanner) el.groupFilterBanner.classList.add("hidden");
+
+      await ensureRailwayDataLoaded();
+      if (state.appMode !== "railway") return;
+
+      openDrawer();
+      if (isMobileViewport()) setMobileSheetState("peek");
+      renderRailwayDrawer();
+      updateBreadcrumb();
+      updateRailHintText();
+      if (state.selectedRailLineId != null) {
+        const l = state.railCompiledById.get(state.selectedRailLineId);
+        if (l) zoomToBbox(l.bbox, { drawerOpen: true, padding: 48, duration: 320 });
+      } else {
+        resetToJapanCamera(300);
+      }
+      scheduleRender();
+    } else {
+      updateGroupFilterBanner();
+      if (state.mode === "prefecture" && state.selectedPrefCode) {
+        el.app.classList.add("in-subview");
+        el.regionBar.classList.add("fade-out");
+        el.btnBackJapan.classList.remove("hidden");
+        renderPrefectureDrawer();
+        openDrawer();
+        focusPrefectureCamera(state.selectedPrefCode, 300);
+      } else {
+        state.mode = "japan";
+        el.regionBar.classList.remove("fade-out");
+        closeDrawer();
+        resetToJapanCamera(300);
+        el.mapHintText.textContent = t("map.hintJapan");
+      }
+      updateBreadcrumb();
+      scheduleRender();
+    }
+  }
+
   /* -------------------- Search -------------------- */
   function renderSearchDropdown(rawQuery) {
     const q = rawQuery.trim().toLowerCase();
     el.searchClear.classList.toggle("hidden", !q);
     if (!q) {
       el.searchDropdown.classList.add("hidden");
+      return;
+    }
+
+    if (state.appMode === "railway" && state.railLoaded) {
+      const lineHits = state.railCompiledLines
+        .filter((l) => l.name.toLowerCase().includes(q) || l.op.toLowerCase().includes(q))
+        .slice(0, 7);
+      const stnHits = state.railCompiledStations
+        .filter((s) => s.name.toLowerCase().includes(q))
+        .sort((a, b) => b.lines.length - a.lines.length)
+        .slice(0, 8);
+
+      if (!lineHits.length && !stnHits.length) {
+        el.searchDropdown.innerHTML = `<div class="search-empty">${escapeHtml(t("rail.noResults", { query: rawQuery }))}</div>`;
+        el.searchDropdown.classList.remove("hidden");
+        return;
+      }
+
+      const html = [];
+      if (lineHits.length) {
+        html.push(`<div class="search-group-title">${escapeHtml(t("rail.groupLines"))}</div>`);
+        for (const l of lineHits) {
+          html.push(`
+            <button class="search-item" data-search-rline="${l.id}">
+              <div class="search-badge-pref" style="background:${escapeHtml(l.col)};color:#fff">🚅</div>
+              <div class="search-item-info">
+                <div class="search-item-title">${escapeHtml(l.name)}</div>
+                <div class="search-item-sub">${escapeHtml(l.op)} · ${escapeHtml(railCatLabel(l.cat))} · ${escapeHtml(t("rail.stationsCount", { n: l.stns.length }))}</div>
+              </div>
+            </button>
+          `);
+        }
+      }
+      if (stnHits.length) {
+        html.push(`<div class="search-group-title">${escapeHtml(t("rail.groupStations"))}</div>`);
+        for (const s of stnHits) {
+          html.push(`
+            <button class="search-item" data-search-rstn="${s.idx}">
+              <div class="search-badge-pref">🚉</div>
+              <div class="search-item-info">
+                <div class="search-item-title">${escapeHtml(s.name)}</div>
+                <div class="search-item-sub">${escapeHtml(t("rail.transfersCount", { n: s.lines.length }))}</div>
+              </div>
+            </button>
+          `);
+        }
+      }
+      el.searchDropdown.innerHTML = html.join("");
+      el.searchDropdown.classList.remove("hidden");
+
+      el.searchDropdown.querySelectorAll("[data-search-rline]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          el.searchDropdown.classList.add("hidden");
+          if (el.searchWrap) el.searchWrap.classList.remove("mobile-open");
+          if (el.btnMobileSearch) el.btnMobileSearch.classList.remove("active");
+          selectRailLine(Number(btn.dataset.searchRline), { focus: true });
+        });
+      });
+      el.searchDropdown.querySelectorAll("[data-search-rstn]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          el.searchDropdown.classList.add("hidden");
+          if (el.searchWrap) el.searchWrap.classList.remove("mobile-open");
+          if (el.btnMobileSearch) el.btnMobileSearch.classList.remove("active");
+          selectRailStation(Number(btn.dataset.searchRstn), { pan: true });
+        });
+      });
       return;
     }
 
@@ -2741,29 +3689,51 @@
   function bindEvents() {
     bindCanvasEvents();
 
-    el.btnHome.addEventListener("click", returnToJapan);
+    el.btnHome.addEventListener("click", () => {
+      if (state.appMode === "railway") {
+        state.selectedRailLineId = null;
+        state.selectedRailStationIdx = null;
+        renderRailwayDrawer();
+        updateBreadcrumb();
+        updateRailHintText();
+        resetToJapanCamera();
+      } else {
+        returnToJapan();
+      }
+    });
     el.btnBackJapan.addEventListener("click", returnToJapan);
-    if (el.langSelect) {
-      el.langSelect.addEventListener("change", (e) => switchLanguage(e.target.value));
+    document.querySelectorAll(".mode-tab").forEach((btn) => {
+      btn.addEventListener("click", () => setAppMode(btn.dataset.appMode));
+    });
+    document.querySelectorAll(".rail-chip").forEach((btn) => {
+      btn.addEventListener("click", () => setRailCategoryFilter(btn.dataset.railCat));
+    });
+    if (el.btnRailList) {
+      el.btnRailList.addEventListener("click", () => {
+        if (state.appMode !== "railway") return;
+        state.mode = "japan";
+        el.btnFavorites.classList.remove("active");
+        if (el.btnGroups) el.btnGroups.classList.remove("active");
+        openDrawer();
+        renderRailwayDrawer();
+        updateBreadcrumb();
+      });
     }
     document.querySelectorAll(".lang-opt").forEach((btn) => {
       btn.addEventListener("click", () => switchLanguage(btn.dataset.langOpt));
     });
-    if (el.fontSelect) {
-      el.fontSelect.addEventListener("change", (e) => applyFontTheme(e.target.value));
-    }
     document.querySelectorAll(".size-btn").forEach((btn) => {
       btn.addEventListener("click", () => applyFontSize(btn.dataset.size));
     });
     document.querySelectorAll(".font-opt").forEach((btn) => {
       btn.addEventListener("click", () => applyFontTheme(btn.dataset.fontOpt));
     });
-    if (el.btnMobileTypo && el.typoPopover) {
-      el.btnMobileTypo.addEventListener("click", (e) => {
+    if (el.btnSettings && el.typoPopover) {
+      el.btnSettings.addEventListener("click", (e) => {
         e.stopPropagation();
         const willOpen = el.typoPopover.classList.contains("hidden");
         el.typoPopover.classList.toggle("hidden", !willOpen);
-        el.btnMobileTypo.classList.toggle("active", willOpen);
+        el.btnSettings.classList.toggle("active", willOpen);
       });
     }
     if (el.btnMobileSearch && el.searchWrap) {
@@ -3021,9 +3991,9 @@
     });
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".search-wrap")) el.searchDropdown.classList.add("hidden");
-      if (el.typoPopover && !e.target.closest("#mobile-typo-wrap")) {
+      if (el.typoPopover && !e.target.closest("#settings-wrap")) {
         el.typoPopover.classList.add("hidden");
-        if (el.btnMobileTypo) el.btnMobileTypo.classList.remove("active");
+        if (el.btnSettings) el.btnSettings.classList.remove("active");
       }
       if (el.authDropdown && !e.target.closest("#auth-wrap")) {
         el.authDropdown.classList.add("hidden");
@@ -3173,7 +4143,12 @@
         setupCanvas();
         computeProjection(state.rawPrefGeo);
         compileAllPrefectures();
-        if (state.mode === "prefecture" && state.selectedPrefCode) {
+        if (state.railLoaded) compileAllRailways();
+        if (state.appMode === "railway" && state.selectedRailLineId != null) {
+          const l = state.railCompiledById.get(state.selectedRailLineId);
+          if (l) zoomToBbox(l.bbox, { drawerOpen: !el.drawer.classList.contains("closed"), padding: 48, duration: 0 });
+          else renderFrame();
+        } else if (state.mode === "prefecture" && state.selectedPrefCode) {
           focusPrefectureCamera(state.selectedPrefCode, 0);
         } else {
           state.cam = { k: 1, tx: 0, ty: 0 };
@@ -3236,13 +4211,22 @@
       // Expose light helper for diagnostics/testing
       window.__japanMap = {
         getState: () => ({
+          appMode: state.appMode,
           mode: state.mode,
           pref: state.selectedPrefCode,
           muni: state.selectedMuniCode,
+          railLoaded: state.railLoaded,
+          railLines: state.railCompiledLines.length,
+          railStations: state.railCompiledStations.length,
+          selectedRailLineId: state.selectedRailLineId,
           cam: { ...state.cam },
           prefCount: state.prefItems.length,
           pinCount: state.activePins.length,
         }),
+        setAppMode,
+        selectRailLine,
+        selectRailStation,
+        setRailCategoryFilter,
         selectPrefecture,
         selectMunicipality,
         returnToJapan,

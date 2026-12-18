@@ -18,6 +18,20 @@
         </div>
       </div>
 
+      <!-- Parallel Mode Switcher: Attractions Mode <-> Railway Mode -->
+      <div class="mode-switcher" id="mode-switcher" role="tablist" aria-label="Mode Switcher">
+        <button type="button" class="mode-tab active" data-app-mode="attractions" role="tab" aria-selected="true">
+          <span class="mode-tab-icon" aria-hidden="true">🗾</span>
+          <span class="mode-tab-full" data-i18n="modes.attractions">景點模式</span>
+          <span class="mode-tab-short" data-i18n="modes.attractionsShort">景點</span>
+        </button>
+        <button type="button" class="mode-tab" data-app-mode="railway" role="tab" aria-selected="false">
+          <span class="mode-tab-icon" aria-hidden="true">🚅</span>
+          <span class="mode-tab-full" data-i18n="modes.railway">鐵路模式</span>
+          <span class="mode-tab-short" data-i18n="modes.railwayShort">鐵路</span>
+        </button>
+      </div>
+
       <!-- Breadcrumb Navigation -->
       <nav class="breadcrumb" id="breadcrumb" aria-label="導覽路徑">
         <button class="crumb-btn active" id="crumb-japan" data-i18n="breadcrumb.japan">全日本 47 都道府縣</button>
@@ -49,36 +63,13 @@
           </svg>
         </button>
 
-        <!-- Desktop inline language + font controls -->
-        <div class="font-controls-desktop">
-          <div class="lang-switcher" title="切換語言" data-i18n-title="font.labelLang">
-            <span class="lang-switcher-icon" aria-hidden="true">🌐</span>
-            <select id="lang-select" aria-label="Language">
-              <option value="zh-TW">繁中</option>
-              <option value="en">EN</option>
-              <option value="ja">日本語</option>
-            </select>
-          </div>
-          <div class="font-switcher" title="切換介面與地圖字體風格" data-i18n-title="font.switcherTitle">
-            <span class="font-switcher-icon" data-i18n="font.icon">字</span>
-            <select id="font-select" aria-label="字體風格">
-              <option value="editorial" data-i18n="font.editorial">旅誌明朝</option>
-              <option value="wenkai" data-i18n="font.wenkai">溫潤文楷</option>
-              <option value="rounded" data-i18n="font.rounded">日系圓體</option>
-            </select>
-          </div>
-          <div class="font-size-group" role="group" aria-label="字體大小" title="切換字體大小（小 / 中 / 大）" data-i18n-title="font.sizeTitle">
-            <button type="button" class="size-btn" data-size="sm" data-i18n="font.sizeSm">小</button>
-            <button type="button" class="size-btn active" data-size="md" data-i18n="font.sizeMd">中</button>
-            <button type="button" class="size-btn" data-size="lg" data-i18n="font.sizeLg">大</button>
-          </div>
-        </div>
-
-        <!-- Mobile compact language + typography trigger -->
-        <div class="mobile-typo-wrap" id="mobile-typo-wrap">
-          <button type="button" class="pill-btn mobile-typo-btn" id="btn-mobile-typo" title="語言與字體設定" data-i18n-title="font.mobileBtnTitle">
-            <span class="font-switcher-icon" data-i18n="font.icon">字</span>
-            <span id="mobile-lang-badge">繁</span>
+        <!-- Unified Settings Gear Icon Popover (Language + Font Size + Font Style) -->
+        <div class="settings-wrap" id="settings-wrap">
+          <button type="button" class="pill-btn settings-btn" id="btn-settings" title="顯示與語言設定" data-i18n-title="settings.btnTitle" aria-label="設定">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
           </button>
           <div class="typo-popover hidden" id="typo-popover">
             <div class="typo-section">
@@ -165,7 +156,7 @@
       </div>
     </header>
 
-    <!-- Region Quick Filter Bar (Visible in Nationwide View) -->
+    <!-- Region Quick Filter Bar (Visible in Attractions Nationwide View) -->
     <div class="region-bar" id="region-bar">
       <button class="region-chip active" data-region="all" data-i18n="regions.all">全部地區</button>
       <button class="region-chip" data-region="hokkaido"><i class="dot dot-hokkaido"></i><span data-i18n="regions.hokkaido">北海道</span></button>
@@ -176,6 +167,17 @@
       <button class="region-chip" data-region="chugoku"><i class="dot dot-chugoku"></i><span data-i18n="regions.chugoku">中國</span></button>
       <button class="region-chip" data-region="shikoku"><i class="dot dot-shikoku"></i><span data-i18n="regions.shikoku">四國</span></button>
       <button class="region-chip" data-region="kyushu"><i class="dot dot-kyushu"></i><span data-i18n="regions.kyushu">九州・沖繩</span></button>
+    </div>
+
+    <!-- Railway Category Filter Bar (Visible in Railway Mode) -->
+    <div class="rail-filter-bar hidden" id="rail-filter-bar">
+      <button type="button" class="rail-chip active" data-rail-cat="all"><span data-i18n="rail.filterAll">全部軌道</span></button>
+      <button type="button" class="rail-chip" data-rail-cat="shinkansen"><i class="rdot rdot-shinkansen"></i><span data-i18n="rail.filterShinkansen">新幹線</span></button>
+      <button type="button" class="rail-chip" data-rail-cat="jr"><i class="rdot rdot-jr"></i><span data-i18n="rail.filterJr">JR 在來線</span></button>
+      <button type="button" class="rail-chip" data-rail-cat="subway"><i class="rdot rdot-subway"></i><span data-i18n="rail.filterSubway">地下鐵</span></button>
+      <button type="button" class="rail-chip" data-rail-cat="private"><i class="rdot rdot-private"></i><span data-i18n="rail.filterPrivate">私鐵</span></button>
+      <button type="button" class="rail-chip" data-rail-cat="third"><i class="rdot rdot-third"></i><span data-i18n="rail.filterThird">第三部門</span></button>
+      <button type="button" class="rail-chip" data-rail-cat="tram"><i class="rdot rdot-tram"></i><span data-i18n="rail.filterTram">路面・單軌・纜車</span></button>
     </div>
 
     <!-- Active Group Map Filter Banner -->
@@ -207,6 +209,10 @@
             <path d="M19 12H5M12 19l-7-7 7-7"></path>
           </svg>
           <span data-i18n="map.backJapan">返回全日本</span>
+        </button>
+        <button class="ctrl-btn hidden" id="btn-rail-list" title="路線總覽">
+          <span>🚅</span>
+          <span data-i18n="rail.openRailList">路線總覽</span>
         </button>
         <button class="ctrl-btn hidden" id="btn-toggle-islands" title="切換本島聚焦 / 含離島全景" data-i18n-title="map.toggleIslandsTitle">
           <span data-i18n="map.includeIslands">含離島全景</span>

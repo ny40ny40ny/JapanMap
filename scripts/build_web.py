@@ -229,6 +229,8 @@ def build_app_js() -> None:
     js = js.replace('fetch("/data/prefectures_light.geojson")', 'fetch("./data/prefectures_light.geojson")')
     js = js.replace('fetch("/data/prefectures.json")', f'fetch("./data/prefectures.json?v={BUILD_VER}")')
     js = js.replace('fetch("/data/attractions.json")', f'fetch("./data/attractions.json?v={BUILD_VER}")')
+    js = js.replace('fetch("/data/rail_lines.json")', f'fetch("./data/rail_lines.json?v={BUILD_VER}")')
+    js = js.replace('fetch("/data/rail_stations.json")', f'fetch("./data/rail_stations.json?v={BUILD_VER}")')
 
     # 4. Normalize attraction image URLs
     js = js.replace(
@@ -369,7 +371,7 @@ def sync_data_and_assets() -> None:
     docs_muni = docs_data / "muni"
     docs_muni.mkdir(parents=True, exist_ok=True)
 
-    for fname in ("prefectures_light.geojson", "prefectures.json", "i18n_en.json", "i18n_ja.json"):
+    for fname in ("prefectures_light.geojson", "prefectures.json", "i18n_en.json", "i18n_ja.json", "rail_lines.json", "rail_stations.json"):
         src = DATA_DIR / fname
         if src.exists():
             shutil.copy2(src, docs_data / fname)
