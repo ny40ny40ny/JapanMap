@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Serif+TC:wght@600;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1797606177" />
+  <link rel="stylesheet" href="./styles.css?v=1797608228" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -100,6 +100,12 @@
                 <button type="button" class="typo-opt font-opt" data-font-opt="rounded" data-i18n="font.rounded">日系圓體</button>
               </div>
             </div>
+            <div class="typo-section typo-footer-section">
+              <button type="button" class="auth-dd-item" id="btn-settings-feedback">
+                <span>💬</span>
+                <span data-i18n="feedback.btnLabel">意見回饋</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -149,6 +155,14 @@
               <button type="button" class="auth-dd-item" id="btn-auth-open-groups">
                 <span>📁</span>
                 <span data-i18n="groups.drawerTitle">我的景點群組</span>
+              </button>
+              <button type="button" class="auth-dd-item" id="btn-auth-feedback">
+                <span>💬</span>
+                <span data-i18n="feedback.btnLabel">意見回饋</span>
+              </button>
+              <button type="button" class="auth-dd-item admin-entry hidden" id="btn-auth-admin">
+                <span>📊</span>
+                <span data-i18n="admin.btnLabel">管理後台</span>
               </button>
               <button type="button" class="auth-dd-item danger" id="btn-auth-signout">
                 <span>↩</span>
@@ -520,11 +534,77 @@
         </form>
       </div>
     </div>
+
+    <!-- Signed-in User Feedback Modal -->
+    <div class="modal-backdrop hidden" id="feedback-modal-backdrop">
+      <div class="group-modal feedback-modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <div>
+            <div class="drawer-kicker" data-i18n="feedback.modalKicker">USER FEEDBACK</div>
+            <h3 data-i18n="feedback.modalTitle">提交意見回饋</h3>
+          </div>
+          <button type="button" class="drawer-close" id="btn-feedback-close">✕</button>
+        </div>
+        <p class="fb-modal-sub" data-i18n="feedback.modalSub">您的建議將直接傳送給開發者，協助我們讓日本旅圖越來越好！</p>
+        <div class="fb-success-box hidden" id="fb-success-box" data-i18n="feedback.successMsg">感謝您的寶貴意見！我們已收到您的回饋。</div>
+        <div class="auth-error-box hidden" id="fb-error-box"></div>
+        <form id="feedback-form" class="custom-form">
+          <div class="form-row">
+            <span data-i18n="feedback.categoryLabel">回饋類型</span>
+            <div class="fb-cat-row" id="fb-cat-row">
+              <button type="button" class="fb-cat-pill active" data-fb-cat="suggestion" data-i18n="feedback.catSuggestion">功能建議</button>
+              <button type="button" class="fb-cat-pill" data-fb-cat="bug" data-i18n="feedback.catBug">問題回報</button>
+              <button type="button" class="fb-cat-pill" data-fb-cat="attraction" data-i18n="feedback.catAttraction">景點補充</button>
+              <button type="button" class="fb-cat-pill" data-fb-cat="railway" data-i18n="feedback.catRailway">鐵道資料</button>
+              <button type="button" class="fb-cat-pill" data-fb-cat="other" data-i18n="feedback.catOther">其他</button>
+            </div>
+          </div>
+          <div class="form-row">
+            <span data-i18n="feedback.ratingLabel">整體滿意度</span>
+            <div class="fb-star-row" id="fb-star-row" role="radiogroup" aria-label="Rating">
+              <button type="button" class="fb-star active" data-star="1">★</button>
+              <button type="button" class="fb-star active" data-star="2">★</button>
+              <button type="button" class="fb-star active" data-star="3">★</button>
+              <button type="button" class="fb-star active" data-star="4">★</button>
+              <button type="button" class="fb-star active" data-star="5">★</button>
+            </div>
+          </div>
+          <label class="form-row">
+            <div class="fb-msg-label-row">
+              <span data-i18n="feedback.messageLabel">詳細意見內容 *</span>
+              <span class="fb-char-count" id="fb-char-count">0 / 1000</span>
+            </div>
+            <textarea id="fb-message" rows="4" maxlength="1000" required placeholder="請分享您的使用心得、想許願的新功能、或發現的任何問題…" data-i18n-placeholder="feedback.messagePlaceholder"></textarea>
+          </label>
+          <div class="modal-footer">
+            <button type="button" class="pill-btn" id="btn-feedback-cancel" data-i18n="groups.cancel">取消</button>
+            <button type="submit" class="primary-btn" id="btn-feedback-submit" data-i18n="feedback.submitBtn">送出回饋</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Admin Dashboard Modal (Visible & Authorized ONLY for Admin) -->
+    <div class="detail-backdrop hidden" id="admin-backdrop">
+      <div class="admin-sheet" role="dialog" aria-modal="true">
+        <div class="admin-topbar">
+          <div>
+            <div class="drawer-kicker" data-i18n="admin.kicker">ADMIN DASHBOARD</div>
+            <h2 class="admin-title" data-i18n="admin.title">數據統計與意見回饋後台</h2>
+          </div>
+          <div class="admin-top-actions">
+            <button type="button" class="pill-btn" id="btn-admin-refresh">↻ <span data-i18n="admin.refresh">重新整理</span></button>
+            <button type="button" class="drawer-close" id="btn-admin-close">✕</button>
+          </div>
+        </div>
+        <div class="admin-body" id="admin-body"></div>
+      </div>
+    </div>
   </div>
 
-  <script src="./i18n.js?v=1797606177"></script>
-  <script type="module" src="./firebase-client.js?v=1797606177"></script>
+  <script src="./i18n.js?v=1797608228"></script>
+  <script type="module" src="./firebase-client.js?v=1797608228"></script>
   <input type="file" id="web-photo-input" accept="image/*" multiple class="hidden" />
-  <script src="./app.js?v=1797606177"></script>
+  <script src="./app.js?v=1797608228"></script>
 </body>
 </html>

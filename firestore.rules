@@ -5,22 +5,35 @@ rules_version = '2';
 // ===============================================================
 //
 // This security rules file enforces strictly personal per-user data
-// isolation for the JapanMap Explorer web & desktop application.
+// isolation plus verified owner-only Admin dashboard access for the
+// JapanMap Explorer web & desktop application.
 // Authentication is restricted exclusively to Google Sign-In.
 //
+// Admin Authority:
+//   - Bootstrapped strictly to the verified project owner Google account
+//     (request.auth.token.email == 'ny40ny40ny@gmail.com' &&
+//      request.auth.token.email_verified == true).
+//   - Never derived from client-writable Firestore document fields.
+//
 // Collection: users
-// Document ID: {userId} (must match request.auth.uid)
-// Access: Private to the authenticated Google owner only (no list)
+// Document ID: {userId} (must match request.auth.uid for owner writes)
+// Access:
+//   - get: owner or verified Admin
+//   - list: verified Admin ONLY (for dashboard user/activity stats; denied for regular users)
+//   - create, update: owner ONLY (full schema validated; createdAt immutable once set)
+//   - delete: owner ONLY
 // Fields:
 //   - displayName: string | null (optional, size <= 120) - Google profile name
 //   - email: string | null (optional, valid email or empty string, size <= 200) - PII, private
 //   - photoURL: string | null (optional, http(s) URL or empty string, size <= 600) - avatar URL
 //   - favorites: list<string> (optional, size <= 300) - saved attraction IDs
+//   - createdAt: timestamp (optional for backwards compatibility, immutable once present) - first login timestamp
+//   - lastLoginAt: timestamp (optional) - most recent sign-in timestamp
 //   - updatedAt: timestamp (required) - last update timestamp
 //
 // Subcollection: users/{userId}/groups
 // Document ID: {groupId}
-// Access: Private to the authenticated Google owner only (read, create, update, delete)
+// Access: Strictly private to the authenticated Google owner only (read, create, update, delete)
 // Fields:
 //   - name: string (required, trimmed size >= 1, size <= 50) - group title
 //   - note: string (optional, size <= 200) - user notes for the group
@@ -28,6 +41,26 @@ rules_version = '2';
 //   - attractionIds: list<string> (required, size <= 250) - attraction IDs in the group
 //   - createdAt: timestamp (required, immutable after create) - creation timestamp
 //   - updatedAt: timestamp (required) - last update timestamp
+//
+// Collection: feedback
+// Document ID: {feedbackId} (auto-generated)
+// Access:
+//   - read: verified Admin OR the authenticated author (resource.data.uid == request.auth.uid)
+//   - create: any authenticated Google user (status locked to 'open', uid locked to auth.uid)
+//   - update: verified Admin ONLY (can only update status and reviewedAt; all author fields immutable)
+//   - delete: verified Admin ONLY
+// Fields:
+//   - uid: string (required, immutable, == request.auth.uid on create) - author UID
+//   - displayName: string | null (optional, immutable, size <= 120) - author name snapshot
+//   - email: string | null (optional, immutable, valid email or empty string, size <= 200, must match token email if non-empty) - author email snapshot
+//   - photoURL: string | null (optional, immutable, http(s) URL or empty string, size <= 600) - author avatar URL
+//   - category: string (required, immutable, enum: suggestion | bug | attraction | railway | other)
+//   - rating: int (required, immutable, 1..5)
+//   - message: string (required, immutable, trimmed size >= 2, size <= 1000)
+//   - pageContext: string | null (optional, immutable, size <= 120)
+//   - status: string (required, 'open' on create; enum: open | reviewed | resolved on Admin update)
+//   - createdAt: timestamp (required, immutable)
+//   - reviewedAt: timestamp (optional, Admin update only)
 //
 // All other collections and subcollections are explicitly denied.
 // ===============================================================
@@ -47,9 +80,36 @@ service cloud.firestore {
         request.auth.token.firebase.sign_in_provider == 'google.com';
     }
 
+    // Check if the caller is the verified project owner Google account
+    function isAdmin() {
+      return isAuthenticated() &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email == 'ny40ny40ny@gmail.com' &&
+        ('email_verified' in request.auth.token) &&
+        request.auth.token.email_verified == true;
+    }
+
     // Check if the authenticated Google user owns the target userId path
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated Google user owns the existing document via its uid field
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    // Verify uid matches caller on create
+    function uidUnchanged() {
+      return ('uid' in request.resource.data) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify uid field is not modified on update
+    function uidNotModified() {
+      return ('uid' in request.resource.data) &&
+        request.resource.data.uid == resource.data.uid;
     }
 
     // Ensure the document contains only the allowed fields
@@ -60,6 +120,11 @@ service cloud.firestore {
     // Ensure the document contains all required fields
     function hasRequiredFields(data, fields) {
       return data.keys().hasAll(fields);
+    }
+
+    // Validate an optional timestamp field
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
     }
 
     // Validate an optional nullable string with a strict maximum length
@@ -113,9 +178,19 @@ service cloud.firestore {
 
     // Validate users/{userId} document (compatible with partial setDoc(..., { merge: true }))
     function isValidUserProfile(data) {
-      return hasOnlyAllowedFields(data, ['displayName', 'email', 'photoURL', 'favorites', 'updatedAt']) &&
+      return hasOnlyAllowedFields(data, [
+          'displayName',
+          'email',
+          'photoURL',
+          'favorites',
+          'createdAt',
+          'lastLoginAt',
+          'updatedAt'
+        ]) &&
         hasRequiredFields(data, ['updatedAt']) &&
         data.updatedAt is timestamp &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'lastLoginAt') &&
         isValidOptionalNullableString(data, 'displayName', 120) &&
         isValidOptionalNullableEmail(data, 'email', 200) &&
         isValidOptionalNullableUrl(data, 'photoURL', 600) &&
@@ -138,20 +213,106 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    // Validate shared feedback payload fields (types, enums, and length bounds)
+    function isValidFeedbackContent(data) {
+      return data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        isValidOptionalNullableString(data, 'displayName', 120) &&
+        isValidOptionalNullableEmail(data, 'email', 200) &&
+        isValidOptionalNullableUrl(data, 'photoURL', 600) &&
+        data.category is string &&
+        data.category in ['suggestion', 'bug', 'attraction', 'railway', 'other'] &&
+        data.rating is int &&
+        data.rating >= 1 &&
+        data.rating <= 5 &&
+        data.message is string &&
+        data.message.trim().size() >= 2 &&
+        data.message.size() <= 1000 &&
+        isValidOptionalNullableString(data, 'pageContext', 120) &&
+        data.createdAt is timestamp;
+    }
+
+    // Validate feedback/{feedbackId} on user create
+    function isValidFeedbackCreate(data) {
+      return hasOnlyAllowedFields(data, [
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'category',
+          'rating',
+          'message',
+          'pageContext',
+          'status',
+          'createdAt'
+        ]) &&
+        hasRequiredFields(data, ['uid', 'category', 'rating', 'message', 'status', 'createdAt']) &&
+        uidUnchanged() &&
+        isValidFeedbackContent(data) &&
+        (!('email' in data) ||
+         data.email == null ||
+         data.email == '' ||
+         !('email' in request.auth.token) ||
+         data.email == request.auth.token.email) &&
+        data.status is string &&
+        data.status == 'open';
+    }
+
+    // Validate feedback/{feedbackId} on Admin status/review update
+    function isValidFeedbackUpdate(data) {
+      return hasOnlyAllowedFields(data, [
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'category',
+          'rating',
+          'message',
+          'pageContext',
+          'status',
+          'createdAt',
+          'reviewedAt'
+        ]) &&
+        hasRequiredFields(data, ['uid', 'category', 'rating', 'message', 'status', 'createdAt']) &&
+        uidNotModified() &&
+        isValidFeedbackContent(data) &&
+        data.status is string &&
+        data.status in ['open', 'reviewed', 'resolved'] &&
+        isValidOptionalTimestamp(data, 'reviewedAt') &&
+        areImmutableFieldsUnchanged([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'category',
+          'rating',
+          'message',
+          'pageContext',
+          'createdAt'
+        ]);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
     match /users/{userId} {
-      // Strictly personal profile (contains PII like email): allow get/delete for owner only, deny list
-      allow get, delete: if isOwner(userId);
-      allow list: if false;
+      // Personal profile (contains PII like email): owner or verified Admin can get; ONLY Admin can list
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow delete: if isOwner(userId);
 
-      // Validate full post-write schema on both create and update
+      // Validate full post-write schema on both create and update; protect createdAt once set
       allow create: if isOwner(userId) && isValidUserProfile(request.resource.data);
-      allow update: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data) &&
+        (!('createdAt' in resource.data) ||
+          (('createdAt' in request.resource.data) &&
+           request.resource.data.createdAt == resource.data.createdAt &&
+           areImmutableFieldsUnchanged(['createdAt'])));
 
-      // Personal itinerary / saved attraction groups subcollection
+      // Personal itinerary / saved attraction groups subcollection (strictly owner-only)
       match /groups/{groupId} {
         // Owner can get, list, and delete their own groups
         allow read, delete: if isOwner(userId);
@@ -165,6 +326,20 @@ service cloud.firestore {
           request.resource.data.createdAt == resource.data.createdAt &&
           areImmutableFieldsUnchanged(['createdAt']);
       }
+    }
+
+    match /feedback/{feedbackId} {
+      // Admin can read/list all feedback; signed-in authors can read their own submissions
+      allow read: if isAdmin() || isDocOwner();
+
+      // Any Google-authenticated user can submit valid feedback with status locked to 'open'
+      allow create: if isAuthenticated() && isValidFeedbackCreate(request.resource.data);
+
+      // Only verified Admin can update feedback status/reviewedAt (all user-submitted fields immutable)
+      allow update: if isAdmin() && isValidFeedbackUpdate(request.resource.data);
+
+      // Only verified Admin can delete feedback
+      allow delete: if isAdmin();
     }
 
     // Explicit default deny for all other documents and subcollections

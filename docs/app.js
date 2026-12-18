@@ -172,7 +172,17 @@
     pickerAttractionId: null,
     pendingGroupAttractionId: null,
     pendingOpenGroupsAfterSignIn: false,
+    pendingOpenFeedbackAfterSignIn: false,
     mergedCloudFavsUid: null,
+
+    // User Feedback & Admin Dashboard state
+    feedbackCategory: "suggestion",
+    feedbackRating: 5,
+    adminData: null,
+    adminLoading: false,
+    adminError: "",
+    adminTab: "feedback", // 'feedback' | 'users'
+    adminStatusFilter: "all", // 'all' | 'open' | 'reviewed' | 'resolved'
   };
 
   // Projection parameters (computed per viewport size)
@@ -255,7 +265,25 @@
     authDdEmail: document.getElementById("auth-dd-email"),
     authDdSync: document.getElementById("auth-dd-sync"),
     btnAuthOpenGroups: document.getElementById("btn-auth-open-groups"),
+    btnAuthFeedback: document.getElementById("btn-auth-feedback"),
+    btnAuthAdmin: document.getElementById("btn-auth-admin"),
     btnAuthSignOut: document.getElementById("btn-auth-signout"),
+    btnSettingsFeedback: document.getElementById("btn-settings-feedback"),
+
+    feedbackBackdrop: document.getElementById("feedback-modal-backdrop"),
+    btnFeedbackClose: document.getElementById("btn-feedback-close"),
+    btnFeedbackCancel: document.getElementById("btn-feedback-cancel"),
+    feedbackForm: document.getElementById("feedback-form"),
+    fbSuccessBox: document.getElementById("fb-success-box"),
+    fbErrorBox: document.getElementById("fb-error-box"),
+    fbMessage: document.getElementById("fb-message"),
+    fbCharCount: document.getElementById("fb-char-count"),
+    btnFeedbackSubmit: document.getElementById("btn-feedback-submit"),
+
+    adminBackdrop: document.getElementById("admin-backdrop"),
+    btnAdminClose: document.getElementById("btn-admin-close"),
+    btnAdminRefresh: document.getElementById("btn-admin-refresh"),
+    adminBody: document.getElementById("admin-body"),
 
     authModalBackdrop: document.getElementById("auth-modal-backdrop"),
     btnAuthModalClose: document.getElementById("btn-auth-modal-close"),
@@ -2510,9 +2538,12 @@
       el.authProfileName.textContent = shortName || t("auth.signedInAs");
       el.authDdName.textContent = user.displayName || t("auth.signedInAs");
       el.authDdEmail.textContent = user.email || "";
+      const isAdm = Boolean(window.FirebaseClient && window.FirebaseClient.isAdmin());
+      if (el.btnAuthAdmin) el.btnAuthAdmin.classList.toggle("hidden", !isAdm);
     } else {
       el.btnAuthSignIn.classList.remove("hidden");
       el.btnAuthProfile.classList.add("hidden");
+      if (el.btnAuthAdmin) el.btnAuthAdmin.classList.add("hidden");
       if (el.authDropdown) el.authDropdown.classList.add("hidden");
     }
   }
@@ -2521,6 +2552,7 @@
     if (!el.authModalBackdrop) return;
     state.pendingGroupAttractionId = opts.pendingAttractionId || null;
     state.pendingOpenGroupsAfterSignIn = Boolean(opts.openGroupsAfter);
+    state.pendingOpenFeedbackAfterSignIn = Boolean(opts.openFeedbackAfter);
     if (el.authErrorMsg) {
       el.authErrorMsg.textContent = "";
       el.authErrorMsg.classList.add("hidden");
@@ -2537,6 +2569,7 @@
     el.authModalBackdrop.classList.add("hidden");
     state.pendingGroupAttractionId = null;
     state.pendingOpenGroupsAfterSignIn = false;
+    state.pendingOpenFeedbackAfterSignIn = false;
   }
 
   async function handleGoogleSignIn() {
@@ -2548,9 +2581,12 @@
       await window.FirebaseClient.signInWithGoogle();
       const pendingAid = state.pendingGroupAttractionId;
       const openGroups = state.pendingOpenGroupsAfterSignIn;
+      const openFeedback = state.pendingOpenFeedbackAfterSignIn;
       closeAuthModal();
       if (pendingAid) {
         openGroupPickerModal(pendingAid);
+      } else if (openFeedback) {
+        openFeedbackModal();
       } else if (openGroups) {
         renderGroupsDrawer();
       }
@@ -2849,7 +2885,7 @@
         if (user) {
           if (state.mergedCloudFavsUid !== user.uid) {
             state.mergedCloudFavsUid = user.uid;
-            fb.syncUserProfileAndFavorites(Array.from(state.favorites)).catch(() => {});
+            fb.syncUserProfileAndFavorites(Array.from(state.favorites), { recordLogin: true }).catch(() => {});
           }
         } else {
           state.groups = [];
@@ -2915,6 +2951,272 @@
     else window.addEventListener("firebase-client-ready", attach, { once: true });
   }
 
+  /* ==================== User Feedback & Admin Dashboard ==================== */
+  function syncFeedbackFormUI() {
+    document.querySelectorAll("[data-fb-cat]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.fbCat === state.feedbackCategory);
+    });
+    document.querySelectorAll("[data-star]").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.star) <= state.feedbackRating);
+    });
+    if (el.fbCharCount && el.fbMessage) {
+      el.fbCharCount.textContent = `${el.fbMessage.value.length} / 1000`;
+    }
+  }
+
+  function openFeedbackModal() {
+    if (!state.user) {
+      openAuthModal({ openFeedbackAfter: true });
+      return;
+    }
+    if (!el.feedbackBackdrop) return;
+    state.feedbackCategory = "suggestion";
+    state.feedbackRating = 5;
+    if (el.fbMessage) el.fbMessage.value = "";
+    if (el.fbSuccessBox) el.fbSuccessBox.classList.add("hidden");
+    if (el.fbErrorBox) el.fbErrorBox.classList.add("hidden");
+    syncFeedbackFormUI();
+    el.feedbackBackdrop.classList.remove("hidden");
+    setTimeout(() => el.fbMessage && el.fbMessage.focus(), 50);
+  }
+
+  function closeFeedbackModal() {
+    if (el.feedbackBackdrop) el.feedbackBackdrop.classList.add("hidden");
+  }
+
+  function formatDateTime(ms) {
+    if (!ms) return "—";
+    try {
+      const d = new Date(ms);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      return `${y}-${m}-${day} ${hh}:${mm}`;
+    } catch (_) {
+      return "—";
+    }
+  }
+
+  function fbCategoryLabel(cat) {
+    const map = {
+      suggestion: "feedback.catSuggestion",
+      bug: "feedback.catBug",
+      attraction: "feedback.catAttraction",
+      railway: "feedback.catRailway",
+      other: "feedback.catOther",
+    };
+    return t(map[cat] || "feedback.catOther");
+  }
+
+  function openAdminDashboard() {
+    if (!window.FirebaseClient || !window.FirebaseClient.isAdmin()) return;
+    if (!el.adminBackdrop) return;
+    el.adminBackdrop.classList.remove("hidden");
+    loadAdminDashboard();
+  }
+
+  function closeAdminDashboard() {
+    if (el.adminBackdrop) el.adminBackdrop.classList.add("hidden");
+  }
+
+  async function loadAdminDashboard() {
+    if (!window.FirebaseClient || !window.FirebaseClient.isAdmin()) return;
+    state.adminLoading = true;
+    state.adminError = "";
+    renderAdminDashboard();
+    try {
+      state.adminData = await window.FirebaseClient.fetchAdminDashboardData();
+    } catch (err) {
+      console.error("Admin load error:", err);
+      state.adminError = (err && err.message) || String(err);
+    } finally {
+      state.adminLoading = false;
+      renderAdminDashboard();
+    }
+  }
+
+  function renderAdminDashboard() {
+    if (!el.adminBody) return;
+    if (state.adminLoading && !state.adminData) {
+      el.adminBody.innerHTML = `<div class="guide-card"><div class="spinner" style="margin:0 auto 12px"></div><p>${escapeHtml(t("admin.loading"))}</p></div>`;
+      return;
+    }
+    if (state.adminError) {
+      el.adminBody.innerHTML = `<div class="auth-error-box">${escapeHtml(t("admin.loadError", { msg: state.adminError }))}</div>`;
+      return;
+    }
+    const data = state.adminData || { users: [], feedbacks: [] };
+    const users = data.users || [];
+    const feedbacks = data.feedbacks || [];
+
+    const now = Date.now();
+    const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
+    const active7d = users.filter((u) => (u.lastLoginAtMs || 0) >= sevenDaysAgo).length;
+    const openCount = feedbacks.filter((f) => f.status === "open").length;
+    const avgRating = feedbacks.length
+      ? (feedbacks.reduce((sum, f) => sum + (f.rating || 0), 0) / feedbacks.length).toFixed(1)
+      : "—";
+
+    const kpiHtml = `
+      <div class="admin-kpi-grid">
+        <div class="admin-kpi-card">
+          <div class="admin-kpi-label">${escapeHtml(t("admin.statTotalUsers"))}</div>
+          <div class="admin-kpi-val">${users.length}</div>
+        </div>
+        <div class="admin-kpi-card">
+          <div class="admin-kpi-label">${escapeHtml(t("admin.statActive7d"))}</div>
+          <div class="admin-kpi-val">${active7d}</div>
+        </div>
+        <div class="admin-kpi-card">
+          <div class="admin-kpi-label">${escapeHtml(t("admin.statTotalFb"))}</div>
+          <div class="admin-kpi-val accent">${feedbacks.length}${openCount ? ` <span style="font-size:13px;font-weight:700">(${openCount} ${escapeHtml(t("admin.statusOpen"))})</span>` : ""}</div>
+        </div>
+        <div class="admin-kpi-card">
+          <div class="admin-kpi-label">${escapeHtml(t("admin.statAvgRating"))}</div>
+          <div class="admin-kpi-val star">★ ${escapeHtml(avgRating)}</div>
+        </div>
+      </div>
+    `;
+
+    const statusFiltersHtml = state.adminTab === "feedback"
+      ? `
+        <div class="admin-status-filters">
+          ${["all", "open", "reviewed", "resolved"].map((st) => {
+            const lblKey = st === "all" ? "admin.statusAll" : st === "open" ? "admin.statusOpen" : st === "reviewed" ? "admin.statusReviewed" : "admin.statusResolved";
+            return `<button type="button" class="rail-toggle-chip${state.adminStatusFilter === st ? " active" : ""}" data-admin-st-filter="${st}">${escapeHtml(t(lblKey))}</button>`;
+          }).join("")}
+        </div>
+      `
+      : "";
+
+    let listHtml = "";
+    if (state.adminTab === "feedback") {
+      const filteredFb = feedbacks.filter((f) => state.adminStatusFilter === "all" || f.status === state.adminStatusFilter);
+      if (!filteredFb.length) {
+        listHtml = `<div class="guide-card"><div class="guide-icon">💬</div><p>${escapeHtml(t("admin.emptyFeedback"))}</p></div>`;
+      } else {
+        listHtml = `
+          <div class="admin-list">
+            ${filteredFb.map((f) => {
+              const stars = "★".repeat(f.rating || 0) + "☆".repeat(Math.max(0, 5 - (f.rating || 0)));
+              const avatar = f.photoURL || "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="18" fill="#24476e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="15" font-family="sans-serif">${(f.displayName || f.email || "U").slice(0, 1).toUpperCase()}</text></svg>`);
+              return `
+                <div class="admin-fb-card">
+                  <div class="admin-fb-head">
+                    <div class="admin-user-row">
+                      <img class="admin-avatar" src="${escapeHtml(avatar)}" alt="" referrerpolicy="no-referrer" />
+                      <div>
+                        <div class="admin-user-name">${escapeHtml(f.displayName || f.email || f.uid)}</div>
+                        <div class="admin-user-sub">${escapeHtml(f.email)} · ${escapeHtml(formatDateTime(f.createdAtMs))}${f.pageContext ? ` · ${escapeHtml(f.pageContext)}` : ""}</div>
+                      </div>
+                    </div>
+                    <div class="admin-fb-badges">
+                      <span class="admin-cat-badge">${escapeHtml(fbCategoryLabel(f.category))}</span>
+                      <span class="admin-stars" aria-label="${f.rating}/5">${stars}</span>
+                    </div>
+                  </div>
+                  <div class="admin-fb-msg">${escapeHtml(f.message)}</div>
+                  <div class="admin-fb-foot">
+                    <div class="admin-status-group">
+                      ${["open", "reviewed", "resolved"].map((st) => {
+                        const lblKey = st === "open" ? "admin.statusOpen" : st === "reviewed" ? "admin.statusReviewed" : "admin.statusResolved";
+                        return `<button type="button" class="admin-st-btn ${st}${f.status === st ? " active" : ""}" data-fb-set-id="${escapeHtml(f.id)}" data-fb-set-st="${st}">${escapeHtml(t(lblKey))}</button>`;
+                      }).join("")}
+                    </div>
+                    <button type="button" class="group-icon-btn danger" data-fb-del-id="${escapeHtml(f.id)}">✕</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+      }
+    } else {
+      if (!users.length) {
+        listHtml = `<div class="guide-card"><div class="guide-icon">👥</div><p>${escapeHtml(t("admin.emptyUsers"))}</p></div>`;
+      } else {
+        listHtml = `
+          <div class="admin-list">
+            ${users.map((u) => {
+              const avatar = u.photoURL || "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="18" fill="#24476e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="15" font-family="sans-serif">${(u.displayName || u.email || "U").slice(0, 1).toUpperCase()}</text></svg>`);
+              return `
+                <div class="admin-user-card">
+                  <div class="admin-user-row">
+                    <img class="admin-avatar" src="${escapeHtml(avatar)}" alt="" referrerpolicy="no-referrer" />
+                    <div>
+                      <div class="admin-user-name">${escapeHtml(u.displayName || u.email || u.uid)}</div>
+                      <div class="admin-user-sub">${escapeHtml(u.email)} · ${escapeHtml(t("admin.userFavs", { n: u.favCount }))}</div>
+                    </div>
+                  </div>
+                  <div class="admin-user-stats">
+                    <span>${escapeHtml(t("admin.userLastActive", { time: formatDateTime(u.lastLoginAtMs) }))}</span>
+                    <span>${escapeHtml(t("admin.userJoined", { time: formatDateTime(u.createdAtMs) }))}</span>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+      }
+    }
+
+    el.adminBody.innerHTML = `
+      ${kpiHtml}
+      <div class="admin-tabs-bar">
+        <div class="admin-tabs">
+          <button type="button" class="admin-tab-btn${state.adminTab === "feedback" ? " active" : ""}" data-admin-tab="feedback">${escapeHtml(t("admin.tabFeedback", { n: feedbacks.length }))}</button>
+          <button type="button" class="admin-tab-btn${state.adminTab === "users" ? " active" : ""}" data-admin-tab="users">${escapeHtml(t("admin.tabUsers", { n: users.length }))}</button>
+        </div>
+        ${statusFiltersHtml}
+      </div>
+      ${listHtml}
+    `;
+
+    el.adminBody.querySelectorAll("[data-admin-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.adminTab = btn.dataset.adminTab;
+        renderAdminDashboard();
+      });
+    });
+    el.adminBody.querySelectorAll("[data-admin-st-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.adminStatusFilter = btn.dataset.adminStFilter;
+        renderAdminDashboard();
+      });
+    });
+    el.adminBody.querySelectorAll("[data-fb-set-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const fid = btn.dataset.fbSetId;
+        const nextSt = btn.dataset.fbSetSt;
+        try {
+          await window.FirebaseClient.updateFeedbackStatus(fid, nextSt);
+          const item = (state.adminData?.feedbacks || []).find((x) => x.id === fid);
+          if (item) item.status = nextSt;
+          renderAdminDashboard();
+        } catch (err) {
+          console.error(err);
+        }
+      });
+    });
+    el.adminBody.querySelectorAll("[data-fb-del-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const fid = btn.dataset.fbDelId;
+        if (!confirm(t("admin.deleteConfirm"))) return;
+        try {
+          await window.FirebaseClient.deleteFeedback(fid);
+          if (state.adminData) {
+            state.adminData.feedbacks = state.adminData.feedbacks.filter((x) => x.id !== fid);
+          }
+          renderAdminDashboard();
+        } catch (err) {
+          console.error(err);
+        }
+      });
+    });
+  }
+
   /* ==================== Railway Mode Engine (All 607 Operating Lines & 9,048 Stations) ==================== */
   const RAIL_CAT_DRAW_ORDER = { third: 0, private: 1, jr: 2, tram: 3, subway: 4, shinkansen: 5 };
   const RAIL_CAT_PRIORITY = { shinkansen: 5, subway: 4, tram: 3, jr: 2, private: 1, third: 0 };
@@ -2958,8 +3260,8 @@
     if (pEl) pEl.textContent = t("rail.loading");
     try {
       const [linesPayload, stationsArr] = await Promise.all([
-        fetch("./data/rail_lines.json?v=1797606177").then((r) => r.json()),
-        fetch("./data/rail_stations.json?v=1797606177").then((r) => r.json()),
+        fetch("./data/rail_lines.json?v=1797608228").then((r) => r.json()),
+        fetch("./data/rail_stations.json?v=1797608228").then((r) => r.json()),
       ]);
       state.rawRailMeta = linesPayload.meta || null;
       state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -5143,6 +5445,97 @@
         renderGroupsDrawer();
       });
     }
+    if (el.btnAuthFeedback) {
+      el.btnAuthFeedback.addEventListener("click", () => {
+        el.authDropdown.classList.add("hidden");
+        openFeedbackModal();
+      });
+    }
+    if (el.btnSettingsFeedback) {
+      el.btnSettingsFeedback.addEventListener("click", () => {
+        if (el.typoPopover) el.typoPopover.classList.add("hidden");
+        if (el.btnSettings) el.btnSettings.classList.remove("active");
+        openFeedbackModal();
+      });
+    }
+    if (el.btnAuthAdmin) {
+      el.btnAuthAdmin.addEventListener("click", () => {
+        el.authDropdown.classList.add("hidden");
+        openAdminDashboard();
+      });
+    }
+    if (el.btnFeedbackClose) el.btnFeedbackClose.addEventListener("click", closeFeedbackModal);
+    if (el.btnFeedbackCancel) el.btnFeedbackCancel.addEventListener("click", closeFeedbackModal);
+    if (el.feedbackBackdrop) {
+      el.feedbackBackdrop.addEventListener("click", (e) => {
+        if (e.target === el.feedbackBackdrop) closeFeedbackModal();
+      });
+    }
+    document.querySelectorAll("[data-fb-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.feedbackCategory = btn.dataset.fbCat;
+        syncFeedbackFormUI();
+      });
+    });
+    document.querySelectorAll("[data-star]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.feedbackRating = Number(btn.dataset.star);
+        syncFeedbackFormUI();
+      });
+    });
+    if (el.fbMessage) {
+      el.fbMessage.addEventListener("input", syncFeedbackFormUI);
+    }
+    if (el.feedbackForm) {
+      el.feedbackForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!window.FirebaseClient || !state.user) return;
+        const msg = (el.fbMessage ? el.fbMessage.value : "").trim();
+        if (el.fbErrorBox) el.fbErrorBox.classList.add("hidden");
+        if (el.fbSuccessBox) el.fbSuccessBox.classList.add("hidden");
+        if (msg.length < 2) {
+          if (el.fbErrorBox) {
+            el.fbErrorBox.textContent = t("feedback.errorMinLen");
+            el.fbErrorBox.classList.remove("hidden");
+          }
+          return;
+        }
+        if (el.btnFeedbackSubmit) {
+          el.btnFeedbackSubmit.disabled = true;
+          el.btnFeedbackSubmit.textContent = t("feedback.submitting");
+        }
+        try {
+          const lang = i18n() ? i18n().getLang() : "zh-TW";
+          await window.FirebaseClient.submitFeedback({
+            category: state.feedbackCategory,
+            rating: state.feedbackRating,
+            message: msg,
+            pageContext: `${state.appMode} / ${lang}`,
+          });
+          if (el.fbMessage) el.fbMessage.value = "";
+          syncFeedbackFormUI();
+          if (el.fbSuccessBox) el.fbSuccessBox.classList.remove("hidden");
+          setTimeout(() => closeFeedbackModal(), 1200);
+        } catch (err) {
+          if (el.fbErrorBox) {
+            el.fbErrorBox.textContent = t("feedback.errorGeneric", { msg: (err && err.message) || String(err) });
+            el.fbErrorBox.classList.remove("hidden");
+          }
+        } finally {
+          if (el.btnFeedbackSubmit) {
+            el.btnFeedbackSubmit.disabled = false;
+            el.btnFeedbackSubmit.textContent = t("feedback.submitBtn");
+          }
+        }
+      });
+    }
+    if (el.btnAdminClose) el.btnAdminClose.addEventListener("click", closeAdminDashboard);
+    if (el.btnAdminRefresh) el.btnAdminRefresh.addEventListener("click", loadAdminDashboard);
+    if (el.adminBackdrop) {
+      el.adminBackdrop.addEventListener("click", (e) => {
+        if (e.target === el.adminBackdrop) closeAdminDashboard();
+      });
+    }
     if (el.btnAuthSignOut) {
       el.btnAuthSignOut.addEventListener("click", async () => {
         el.authDropdown.classList.add("hidden");
@@ -5377,6 +5770,14 @@
         else if (e.key === "ArrowRight") stepLightbox(1);
         return;
       }
+      if (el.adminBackdrop && !el.adminBackdrop.classList.contains("hidden")) {
+        if (e.key === "Escape") closeAdminDashboard();
+        return;
+      }
+      if (el.feedbackBackdrop && !el.feedbackBackdrop.classList.contains("hidden")) {
+        if (e.key === "Escape") closeFeedbackModal();
+        return;
+      }
       if (el.authModalBackdrop && !el.authModalBackdrop.classList.contains("hidden")) {
         if (e.key === "Escape") closeAuthModal();
         return;
@@ -5431,8 +5832,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797606177").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797606177").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797608228").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797608228").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

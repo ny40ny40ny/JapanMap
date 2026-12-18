@@ -11,6 +11,8 @@ import {
   getFirestore,
   collection,
   doc,
+  getDoc,
+  getDocs,
   setDoc,
   addDoc,
   updateDoc,
@@ -18,8 +20,11 @@ import {
   onSnapshot,
   query,
   orderBy,
+  limit,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const ADMIN_EMAIL = "ny40ny40ny@gmail.com";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAalu6dSo2GfZDcqZYo9cDSMJHbOXGx2jU",
@@ -182,23 +187,117 @@ async function signOutUser() {
   await signOut(auth);
 }
 
-async function syncUserProfileAndFavorites(favoritesList) {
+function isAdminUser(user = currentUser) {
+  return Boolean(user && typeof user.email === "string" && user.email.toLowerCase() === ADMIN_EMAIL);
+}
+
+async function syncUserProfileAndFavorites(favoritesList, { recordLogin = false } = {}) {
   if (!currentUser) return;
   const uid = currentUser.uid;
   const cleanFavs = Array.from(new Set((favoritesList || []).map(String))).slice(0, 300);
+  const userRef = doc(db, "users", uid);
   emitSync("syncing");
-  await setDoc(
-    doc(db, "users", uid),
-    {
-      displayName: (currentUser.displayName || "").slice(0, 120),
-      email: (currentUser.email || "").slice(0, 200),
-      photoURL: (currentUser.photoURL || "").slice(0, 600),
-      favorites: cleanFavs,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true }
-  );
+  const payload = {
+    displayName: (currentUser.displayName || "").slice(0, 120),
+    email: (currentUser.email || "").slice(0, 200),
+    photoURL: (currentUser.photoURL || "").slice(0, 600),
+    favorites: cleanFavs,
+    updatedAt: serverTimestamp(),
+  };
+  if (recordLogin) {
+    payload.lastLoginAt = serverTimestamp();
+    try {
+      const existing = await getDoc(userRef);
+      if (!existing.exists() || !existing.data()?.createdAt) {
+        payload.createdAt = serverTimestamp();
+      }
+    } catch (_) {
+      // Proceed cleanly if initial getDoc fails
+    }
+  }
+  await setDoc(userRef, payload, { merge: true });
   emitSync("synced");
+}
+
+async function submitFeedback({ category, rating, message, pageContext = "" }) {
+  if (!currentUser) throw new Error("NOT_SIGNED_IN");
+  const trimmed = String(message || "").trim().slice(0, 1000);
+  if (trimmed.length < 2) throw new Error("EMPTY_MESSAGE");
+  const allowedCats = new Set(["suggestion", "bug", "attraction", "railway", "other"]);
+  const safeCat = allowedCats.has(category) ? category : "other";
+  const safeRating = Math.max(1, Math.min(5, Math.round(Number(rating) || 5)));
+
+  const ref = await addDoc(collection(db, "feedback"), {
+    uid: currentUser.uid,
+    displayName: (currentUser.displayName || "").slice(0, 120),
+    email: (currentUser.email || "").slice(0, 200),
+    photoURL: (currentUser.photoURL || "").slice(0, 600),
+    category: safeCat,
+    rating: safeRating,
+    message: trimmed,
+    pageContext: String(pageContext || "").slice(0, 120),
+    status: "open",
+    createdAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+async function fetchAdminDashboardData() {
+  if (!isAdminUser()) throw new Error("NOT_ADMIN");
+  const [usersSnap, fbSnap] = await Promise.all([
+    getDocs(collection(db, "users")),
+    getDocs(query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(300))),
+  ]);
+
+  const users = [];
+  usersSnap.forEach((d) => {
+    const data = d.data() || {};
+    users.push({
+      uid: d.id,
+      displayName: data.displayName || "",
+      email: data.email || "",
+      photoURL: data.photoURL || "",
+      favCount: Array.isArray(data.favorites) ? data.favorites.length : 0,
+      createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : (data.updatedAt?.toMillis ? data.updatedAt.toMillis() : 0),
+      lastLoginAtMs: data.lastLoginAt?.toMillis ? data.lastLoginAt.toMillis() : (data.updatedAt?.toMillis ? data.updatedAt.toMillis() : 0),
+    });
+  });
+  users.sort((a, b) => (b.lastLoginAtMs || 0) - (a.lastLoginAtMs || 0));
+
+  const feedbacks = [];
+  fbSnap.forEach((d) => {
+    const data = d.data() || {};
+    feedbacks.push({
+      id: d.id,
+      uid: data.uid || "",
+      displayName: data.displayName || "",
+      email: data.email || "",
+      photoURL: data.photoURL || "",
+      category: data.category || "other",
+      rating: typeof data.rating === "number" ? data.rating : 5,
+      message: data.message || "",
+      pageContext: data.pageContext || "",
+      status: data.status || "open",
+      createdAtMs: data.createdAt?.toMillis ? data.createdAt.toMillis() : 0,
+    });
+  });
+
+  return { users, feedbacks };
+}
+
+async function updateFeedbackStatus(feedbackId, status) {
+  if (!isAdminUser()) throw new Error("NOT_ADMIN");
+  const allowed = new Set(["open", "reviewed", "resolved"]);
+  if (!allowed.has(status)) throw new Error("INVALID_STATUS");
+  await updateDoc(doc(db, "feedback", feedbackId), {
+    status,
+    reviewedAt: serverTimestamp(),
+  });
+}
+
+async function deleteFeedback(feedbackId) {
+  if (!isAdminUser()) throw new Error("NOT_ADMIN");
+  await deleteDoc(doc(db, "feedback", feedbackId));
 }
 
 async function createGroup({ name, note = "", color = GROUP_COLORS[0], attractionIds = [] }) {
@@ -260,10 +359,15 @@ window.FirebaseClient = {
   isReady: () => true,
   isInAppWebView,
   getUser: () => currentUser,
+  isAdmin: () => isAdminUser(),
   getGroups: () => currentGroups,
   signInWithGoogle,
   signOutUser,
   syncUserProfileAndFavorites,
+  submitFeedback,
+  fetchAdminDashboardData,
+  updateFeedbackStatus,
+  deleteFeedback,
   createGroup,
   updateGroup,
   setGroupAttractions,
