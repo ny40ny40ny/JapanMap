@@ -2347,7 +2347,9 @@
       } else {
         let msg = t("auth.errorGeneric", { msg: (err && err.message) || code || "Unknown error" });
         if (code === "auth/popup-blocked") msg = t("auth.popupBlocked");
-        else if (code === "auth/unauthorized-domain") msg = t("auth.unauthorizedDomain");
+        else if (code === "auth/unauthorized-domain") {
+          msg = t("auth.unauthorizedDomain", { host: window.location.hostname || "localhost" });
+        }
         if (el.authErrorMsg) {
           el.authErrorMsg.textContent = msg;
           el.authErrorMsg.classList.remove("hidden");
@@ -3246,8 +3248,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797601693").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797601693").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797602594").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797602594").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

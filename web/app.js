@@ -2282,7 +2282,9 @@
       } else {
         let msg = t("auth.errorGeneric", { msg: (err && err.message) || code || "Unknown error" });
         if (code === "auth/popup-blocked") msg = t("auth.popupBlocked");
-        else if (code === "auth/unauthorized-domain") msg = t("auth.unauthorizedDomain");
+        else if (code === "auth/unauthorized-domain") {
+          msg = t("auth.unauthorizedDomain", { host: window.location.hostname || "localhost" });
+        }
         if (el.authErrorMsg) {
           el.authErrorMsg.textContent = msg;
           el.authErrorMsg.classList.remove("hidden");

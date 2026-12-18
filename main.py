@@ -296,7 +296,7 @@ def main() -> None:
     icon_path = ASSETS_DIR / "icon.ico"
     window = webview.create_window(
         title="日本旅圖 — 日本互動地圖桌面版",
-        url=f"http://127.0.0.1:{port}/",
+        url=f"http://localhost:{port}/",
         width=1380,
         height=860,
         min_size=(1024, 680),
