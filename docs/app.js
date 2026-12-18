@@ -2297,8 +2297,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json").then((r) => r.json()),
-        fetch("./data/attractions.json").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797599369").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797599369").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

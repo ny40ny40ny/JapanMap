@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -11,12 +12,13 @@ WEB_DIR = ROOT / "web"
 DATA_DIR = ROOT / "data"
 ASSETS_DIR = ROOT / "assets"
 DOCS_DIR = ROOT / "docs"
+BUILD_VER = str(int(time.time()))
 
-GOOGLE_FONTS_HEAD = """  <link rel="icon" type="image/png" href="./assets/icon.png" />
+GOOGLE_FONTS_HEAD = f"""  <link rel="icon" type="image/png" href="./assets/icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Serif+TC:wght@600;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />"""
+  <link rel="stylesheet" href="./styles.css?v={BUILD_VER}" />"""
 
 MOBILE_CSS = """
 /* ==================== Web Responsive (Tablet & Mobile) ==================== */
@@ -186,7 +188,7 @@ WEB_STORAGE_HELPERS = """  /* -------------------- Web LocalStorage & Image Pick
 def build_index_html() -> None:
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     html = html.replace('<link rel="stylesheet" href="/web/styles.css" />', GOOGLE_FONTS_HEAD)
-    html = html.replace('<script src="/web/app.js"></script>', '<input type="file" id="web-photo-input" accept="image/*" multiple class="hidden" />\n  <script src="./app.js"></script>')
+    html = html.replace('<script src="/web/app.js"></script>', f'<input type="file" id="web-photo-input" accept="image/*" multiple class="hidden" />\n  <script src="./app.js?v={BUILD_VER}"></script>')
     html = html.replace("日本旅圖 — 日本互動地圖桌面版", "日本旅圖 — 互動式日本旅遊地圖")
     (DOCS_DIR / "index.html").write_text(html, encoding="utf-8")
 
@@ -207,11 +209,11 @@ def build_app_js() -> None:
         WEB_STORAGE_HELPERS + "\n  /* -------------------- Pure Mercator Math -------------------- */",
     )
 
-    # 3. Relative paths for data fetches
+    # 3. Relative paths with cache-busting version token for GitHub Pages
     js = js.replace('fetch(`/data/muni/${prefCode}.geojson`)', 'fetch(`./data/muni/${prefCode}.geojson`)')
     js = js.replace('fetch("/data/prefectures_light.geojson")', 'fetch("./data/prefectures_light.geojson")')
-    js = js.replace('fetch("/data/prefectures.json")', 'fetch("./data/prefectures.json")')
-    js = js.replace('fetch("/data/attractions.json")', 'fetch("./data/attractions.json")')
+    js = js.replace('fetch("/data/prefectures.json")', f'fetch("./data/prefectures.json?v={BUILD_VER}")')
+    js = js.replace('fetch("/data/attractions.json")', f'fetch("./data/attractions.json?v={BUILD_VER}")')
 
     # 4. Normalize attraction image URLs
     js = js.replace(
