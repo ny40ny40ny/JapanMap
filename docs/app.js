@@ -108,6 +108,15 @@
     railDrawerTab: "stations", // 'stations' | 'nearby'
     railFilterText: "",
 
+    // Railway Route Planner state (pure network routing — no fake times/fares)
+    railGraph: null,
+    railRouteMode: false,
+    routeOriginIdx: null,
+    routeDestIdx: null,
+    routeVariants: [], // [{ key, legs, totalStops, transfers, totalKm, bbox, legPaths }]
+    routeActiveVariant: 0,
+    routeExpandedLegs: new Set(),
+
     // Hover state (only redraws when target actually changes!)
     hoverTarget: null, // { type: 'pref'|'muni'|'pin'|'inset', code }
 
@@ -174,6 +183,7 @@
     btnHome: document.getElementById("btn-home"),
     btnBackJapan: document.getElementById("btn-back-japan"),
     btnRailList: document.getElementById("btn-rail-list"),
+    btnRailRoute: document.getElementById("btn-rail-route"),
     btnToggleIslands: document.getElementById("btn-toggle-islands"),
     btnZoomIn: document.getElementById("btn-zoom-in"),
     btnZoomOut: document.getElementById("btn-zoom-out"),
@@ -2839,13 +2849,14 @@
     if (pEl) pEl.textContent = t("rail.loading");
     try {
       const [linesPayload, stationsArr] = await Promise.all([
-        fetch("./data/rail_lines.json?v=1797603695").then((r) => r.json()),
-        fetch("./data/rail_stations.json?v=1797603695").then((r) => r.json()),
+        fetch("./data/rail_lines.json?v=1797605370").then((r) => r.json()),
+        fetch("./data/rail_stations.json?v=1797605370").then((r) => r.json()),
       ]);
       state.rawRailMeta = linesPayload.meta || null;
       state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
       state.rawRailStations = Array.isArray(stationsArr) ? stationsArr : [];
       compileAllRailways();
+      buildRailGraph();
       state.railLoaded = true;
     } catch (err) {
       console.error("Failed to load railway data:", err);
@@ -2925,6 +2936,379 @@
     state.railCompiledById = byId;
     state.railBatches = batches;
     state.railCompiledStations = compiledStns;
+    rebuildActiveRoutePaths();
+  }
+
+  /* -------------------- Nationwide Rail Graph & Fast Dijkstra Router -------------------- */
+  function haversineKm(lon1, lat1, lon2, lat2) {
+    const dLat = (lat2 - lat1) * DEG;
+    const dLon = (lon2 - lon1) * DEG;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * DEG) * Math.cos(lat2 * DEG) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function buildRailGraph() {
+    const nStns = state.rawRailStations.length;
+    if (!nStns) return;
+    const adj = Array.from({ length: nStns }, () => []);
+
+    // 1. Add rail track edges along every operating line
+    for (let i = 0; i < state.rawRailLines.length; i++) {
+      const l = state.rawRailLines[i];
+      const stns = l.stns || [];
+      if (stns.length < 2) continue;
+      const maxEdgeKm = l.cat === "shinkansen" ? 185 : 55;
+
+      for (let j = 0; j < stns.length - 1; j++) {
+        const a = stns[j];
+        const b = stns[j + 1];
+        if (a === b) continue;
+        const sa = state.rawRailStations[a];
+        const sb = state.rawRailStations[b];
+        if (!sa || !sb) continue;
+        const distKm = haversineKm(sa[1], sa[2], sb[1], sb[2]);
+        if (distKm > maxEdgeKm) continue;
+        adj[a].push({ to: b, lineId: l.id, cat: l.cat, distKm, isWalk: false });
+        adj[b].push({ to: a, lineId: l.id, cat: l.cat, distKm, isWalk: false });
+      }
+
+      // Close loop lines (e.g. Yamanote Line, Osaka Loop Line, Oedo Line)
+      if (stns.length >= 10) {
+        const a = stns[0];
+        const b = stns[stns.length - 1];
+        const sa = state.rawRailStations[a];
+        const sb = state.rawRailStations[b];
+        if (sa && sb) {
+          const loopKm = haversineKm(sa[1], sa[2], sb[1], sb[2]);
+          if (loopKm <= 4.0) {
+            adj[a].push({ to: b, lineId: l.id, cat: l.cat, distKm: loopKm, isWalk: false });
+            adj[b].push({ to: a, lineId: l.id, cat: l.cat, distKm: loopKm, isWalk: false });
+          }
+        }
+      }
+    }
+
+    // 2. Add short walking transfer edges (<= 320m) via spatial grid hash (e.g. JR Osaka <-> Umeda)
+    const cell = 0.004;
+    const grid = new Map();
+    for (let i = 0; i < nStns; i++) {
+      const s = state.rawRailStations[i];
+      const gx = Math.floor(s[1] / cell);
+      const gy = Math.floor(s[2] / cell);
+      const key = `${gx},${gy}`;
+      let arr = grid.get(key);
+      if (!arr) { arr = []; grid.set(key, arr); }
+      arr.push(i);
+    }
+
+    for (let i = 0; i < nStns; i++) {
+      const si = state.rawRailStations[i];
+      const gx = Math.floor(si[1] / cell);
+      const gy = Math.floor(si[2] / cell);
+      const linesI = new Set(si[3] || []);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const bucket = grid.get(`${gx + dx},${gy + dy}`);
+          if (!bucket) continue;
+          for (let k = 0; k < bucket.length; k++) {
+            const j = bucket[k];
+            if (j <= i) continue;
+            const sj = state.rawRailStations[j];
+            const dKm = haversineKm(si[1], si[2], sj[1], sj[2]);
+            if (dKm > 0.32) continue;
+            const sharesLine = (sj[3] || []).some((lid) => linesI.has(lid));
+            if (sharesLine) continue;
+            adj[i].push({ to: j, lineId: -2, cat: "walk", distKm: dKm, isWalk: true });
+            adj[j].push({ to: i, lineId: -2, cat: "walk", distKm: dKm, isWalk: true });
+          }
+        }
+      }
+    }
+
+    state.railGraph = adj;
+  }
+
+  function findRailRoute(startIdx, endIdx, opts = { allowShinkansen: true }) {
+    const adj = state.railGraph;
+    if (!adj || startIdx == null || endIdx == null || startIdx === endIdx) return null;
+
+    const SPEED = { shinkansen: 210, jr: 62, private: 48, third: 46, subway: 36, tram: 18 };
+    const allowShink = opts.allowShinkansen !== false;
+
+    // Min-heap of [cost, stnIdx, lineId]
+    const heap = [[0, startIdx, -1]];
+    const heapPush = (item) => {
+      heap.push(item);
+      let i = heap.length - 1;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heap[p][0] <= heap[i][0]) break;
+        const tmp = heap[p]; heap[p] = heap[i]; heap[i] = tmp;
+        i = p;
+      }
+    };
+    const heapPop = () => {
+      const top = heap[0];
+      const last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        let i = 0;
+        const n = heap.length;
+        while (true) {
+          let l = (i << 1) + 1, r = l + 1, sm = i;
+          if (l < n && heap[l][0] < heap[sm][0]) sm = l;
+          if (r < n && heap[r][0] < heap[sm][0]) sm = r;
+          if (sm === i) break;
+          const tmp = heap[i]; heap[i] = heap[sm]; heap[sm] = tmp;
+          i = sm;
+        }
+      }
+      return top;
+    };
+
+    const stateKey = (s, lid) => s * 1000 + (lid + 5);
+    const bestCost = new Map();
+    const prevMap = new Map();
+    const startKey = stateKey(startIdx, -1);
+    bestCost.set(startKey, 0);
+
+    let goalKey = null;
+    while (heap.length) {
+      const [cost, u, curLine] = heapPop();
+      const uKey = stateKey(u, curLine);
+      if (cost > (bestCost.get(uKey) ?? Infinity)) continue;
+      if (u === endIdx) {
+        goalKey = uKey;
+        break;
+      }
+
+      const edges = adj[u];
+      for (let i = 0; i < edges.length; i++) {
+        const e = edges[i];
+        if (!allowShink && e.cat === "shinkansen") continue;
+        // Never chain two walks back-to-back
+        if (e.isWalk && curLine === -2) continue;
+
+        let stepCost;
+        if (e.isWalk) {
+          stepCost = 0.22 + e.distKm * 0.35;
+        } else {
+          const spd = SPEED[e.cat] || 42;
+          const xfer = (curLine !== -1 && curLine !== -2 && curLine !== e.lineId) ? 0.14 : 0;
+          stepCost = (e.distKm / spd) + 0.014 + xfer;
+        }
+
+        const nextCost = cost + stepCost;
+        const vKey = stateKey(e.to, e.lineId);
+        if (nextCost < (bestCost.get(vKey) ?? Infinity)) {
+          bestCost.set(vKey, nextCost);
+          prevMap.set(vKey, { prevKey: uKey, from: u, to: e.to, lineId: e.lineId, distKm: e.distKm, isWalk: e.isWalk });
+          heapPush([nextCost, e.to, e.lineId]);
+        }
+      }
+    }
+
+    if (goalKey == null) return null;
+
+    // Backtrack raw edges
+    const rawSteps = [];
+    let cur = goalKey;
+    while (cur !== startKey) {
+      const rec = prevMap.get(cur);
+      if (!rec) break;
+      rawSteps.push(rec);
+      cur = rec.prevKey;
+    }
+    rawSteps.reverse();
+
+    // Merge consecutive edges on the same rail line into clean legs
+    const legs = [];
+    let totalKm = 0;
+    for (let i = 0; i < rawSteps.length; i++) {
+      const st = rawSteps[i];
+      totalKm += st.distKm;
+      if (st.isWalk) {
+        legs.push({ type: "walk", fromIdx: st.from, toIdx: st.to, distM: Math.max(30, Math.round(st.distKm * 1000)) });
+      } else {
+        const last = legs[legs.length - 1];
+        if (last && last.type === "rail" && last.lineId === st.lineId) {
+          last.stations.push(st.to);
+          last.distKm += st.distKm;
+        } else {
+          legs.push({ type: "rail", lineId: st.lineId, stations: [st.from, st.to], distKm: st.distKm });
+        }
+      }
+    }
+
+    const railLegs = legs.filter((lg) => lg.type === "rail");
+    const totalStops = railLegs.reduce((acc, lg) => acc + (lg.stations.length - 1), 0);
+    const transfers = Math.max(0, railLegs.length - 1);
+    const sig = railLegs.map((lg) => `${lg.lineId}:${lg.stations[0]}-${lg.stations[lg.stations.length - 1]}`).join("|");
+
+    return {
+      key: allowShink ? "fastest" : "local",
+      sig,
+      legs,
+      totalStops,
+      transfers,
+      totalKm: Math.round(totalKm * 10) / 10,
+      legPaths: [],
+      bbox: [0, 0, 0, 0],
+    };
+  }
+
+  function buildLegPath2D(leg) {
+    const path = new Path2D();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const expand = (x, y) => {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    };
+
+    if (leg.type === "walk") {
+      const a = state.railCompiledStations[leg.fromIdx];
+      const b = state.railCompiledStations[leg.toIdx];
+      if (a && b) {
+        path.moveTo(a.x, a.y);
+        path.lineTo(b.x, b.y);
+        expand(a.x, a.y);
+        expand(b.x, b.y);
+      }
+      return { path, bbox: [minX, minY, maxX, maxY] };
+    }
+
+    const line = state.railCompiledById.get(leg.lineId);
+    const stns = leg.stations.map((si) => state.railCompiledStations[si]).filter(Boolean);
+    if (stns.length < 2) return { path, bbox: [minX, minY, maxX, maxY] };
+
+    // Try tracing actual rail geometry along line.projSegs between consecutive stations
+    const findNearestOnSeg = (seg, x, y) => {
+      let bestIdx = 0, bestD = Infinity;
+      for (let j = 0; j < seg.length; j += 2) {
+        const dx = seg[j] - x, dy = seg[j + 1] - y;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; bestIdx = j; }
+      }
+      return { idx: bestIdx, distSq: bestD };
+    };
+
+    for (let i = 0; i < stns.length - 1; i++) {
+      const a = stns[i];
+      const b = stns[i + 1];
+      expand(a.x, a.y);
+      expand(b.x, b.y);
+
+      let traced = false;
+      if (line && line.projSegs.length) {
+        const abDistSq = (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y);
+        const snapTolSq = Math.max(9, abDistSq * 0.2);
+        for (let sIdx = 0; sIdx < line.projSegs.length; sIdx++) {
+          const seg = line.projSegs[sIdx];
+          const na = findNearestOnSeg(seg, a.x, a.y);
+          const nb = findNearestOnSeg(seg, b.x, b.y);
+          if (na.distSq <= snapTolSq && nb.distSq <= snapTolSq && na.idx !== nb.idx) {
+            const step = na.idx < nb.idx ? 2 : -2;
+            path.moveTo(a.x, a.y);
+            for (let j = na.idx; step > 0 ? j <= nb.idx : j >= nb.idx; j += step) {
+              path.lineTo(seg[j], seg[j + 1]);
+              expand(seg[j], seg[j + 1]);
+            }
+            path.lineTo(b.x, b.y);
+            traced = true;
+            break;
+          }
+        }
+      }
+      if (!traced) {
+        path.moveTo(a.x, a.y);
+        path.lineTo(b.x, b.y);
+      }
+    }
+
+    return { path, bbox: [minX, minY, maxX, maxY] };
+  }
+
+  function rebuildActiveRoutePaths() {
+    if (!state.routeVariants.length) return;
+    for (const v of state.routeVariants) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      v.legPaths = v.legs.map((lg) => {
+        const res = buildLegPath2D(lg);
+        if (Number.isFinite(res.bbox[0])) {
+          if (res.bbox[0] < minX) minX = res.bbox[0];
+          if (res.bbox[1] < minY) minY = res.bbox[1];
+          if (res.bbox[2] > maxX) maxX = res.bbox[2];
+          if (res.bbox[3] > maxY) maxY = res.bbox[3];
+        }
+        return res.path;
+      });
+      v.bbox = Number.isFinite(minX) ? [minX, minY, maxX, maxY] : [0, 0, stageWidth, stageHeight];
+    }
+  }
+
+  function computeRailRoute(opts = { focus: true }) {
+    state.routeVariants = [];
+    state.routeActiveVariant = 0;
+    state.routeExpandedLegs.clear();
+
+    if (state.routeOriginIdx == null || state.routeDestIdx == null || state.routeOriginIdx === state.routeDestIdx) {
+      if (state.railRouteMode) renderRailwayDrawer();
+      scheduleRender();
+      return;
+    }
+
+    const rFast = findRailRoute(state.routeOriginIdx, state.routeDestIdx, { allowShinkansen: true });
+    const rLocal = findRailRoute(state.routeOriginIdx, state.routeDestIdx, { allowShinkansen: false });
+
+    const variants = [];
+    if (rFast) variants.push(rFast);
+    if (rLocal && (!rFast || rLocal.sig !== rFast.sig)) variants.push(rLocal);
+
+    state.routeVariants = variants;
+    rebuildActiveRoutePaths();
+
+    if (opts.focus && variants.length) {
+      zoomToBbox(variants[0].bbox, { drawerOpen: true, padding: 54, duration: 380 });
+    }
+    if (state.railRouteMode) renderRailwayDrawer();
+    scheduleRender();
+  }
+
+  function openRailRoutePlanner(opts = {}) {
+    if (state.appMode !== "railway") return;
+    state.railRouteMode = true;
+    state.selectedRailLineId = null;
+    state.selectedRailStationIdx = null;
+    state.mode = "japan";
+    el.btnFavorites.classList.remove("active");
+    if (el.btnGroups) el.btnGroups.classList.remove("active");
+    if (el.btnRailRoute) el.btnRailRoute.classList.add("active");
+
+    if (opts.originIdx !== undefined) state.routeOriginIdx = opts.originIdx;
+    if (opts.destIdx !== undefined) state.routeDestIdx = opts.destIdx;
+
+    openDrawer();
+    if (state.routeOriginIdx != null && state.routeDestIdx != null) {
+      computeRailRoute({ focus: true });
+    } else {
+      renderRailwayDrawer();
+      scheduleRender();
+    }
+    updateBreadcrumb();
+  }
+
+  function clearRailRoute() {
+    state.routeOriginIdx = null;
+    state.routeDestIdx = null;
+    state.routeVariants = [];
+    state.routeActiveVariant = 0;
+    state.routeExpandedLegs.clear();
+    renderRailwayDrawer();
+    scheduleRender();
   }
 
   function renderRailwayFrame() {
@@ -2975,7 +3359,8 @@
     }
 
     // 4. Batched 60fps rendering of ALL 607 operating railways (~30 stroke calls total!)
-    const hasLineSel = state.selectedRailLineId != null;
+    const activeRoute = state.routeVariants[state.routeActiveVariant] || null;
+    const hasLineSel = state.selectedRailLineId != null || !!activeRoute;
     const activeCat = state.activeRailCat;
 
     for (let i = 0; i < state.railBatches.length; i++) {
@@ -3028,9 +3413,9 @@
       }
     }
 
-    // 6. Selected rail line luminous highlight
-    const selLine = hasLineSel ? state.railCompiledById.get(state.selectedRailLineId) : null;
-    if (selLine) {
+    // 6. Selected rail line luminous highlight (or Active Planned Route!)
+    const selLine = state.selectedRailLineId != null ? state.railCompiledById.get(state.selectedRailLineId) : null;
+    if (selLine && !activeRoute) {
       ctx.strokeStyle = "rgba(255, 255, 255, 0.98)";
       ctx.lineWidth = 7.4 / k;
       ctx.stroke(selLine.path2d);
@@ -3044,6 +3429,42 @@
         ctx.setLineDash([8 / k, 8 / k]);
         ctx.stroke(selLine.path2d);
         ctx.restore();
+      }
+    }
+
+    if (activeRoute) {
+      for (let i = 0; i < activeRoute.legs.length; i++) {
+        const lg = activeRoute.legs[i];
+        const p2d = activeRoute.legPaths[i];
+        if (!p2d) continue;
+        if (lg.type === "walk") {
+          ctx.save();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 6 / k;
+          ctx.stroke(p2d);
+          ctx.strokeStyle = "#d35400";
+          ctx.lineWidth = 2.6 / k;
+          ctx.setLineDash([5 / k, 5 / k]);
+          ctx.stroke(p2d);
+          ctx.restore();
+        } else {
+          const line = state.railCompiledById.get(lg.lineId);
+          const col = (line && line.col) || "#0052a5";
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.98)";
+          ctx.lineWidth = 8.4 / k;
+          ctx.stroke(p2d);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 4.8 / k;
+          ctx.stroke(p2d);
+          if (line && line.cat === "shinkansen") {
+            ctx.save();
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.86)";
+            ctx.lineWidth = 1.5 / k;
+            ctx.setLineDash([8 / k, 8 / k]);
+            ctx.stroke(p2d);
+            ctx.restore();
+          }
+        }
       }
     }
 
@@ -3151,8 +3572,98 @@
       }
     }
 
+    // Draw Planned Route station dots & bold Origin / Transfer / Destination badges!
+    if (activeRoute) {
+      // Intermediate dots first
+      for (let i = 0; i < activeRoute.legs.length; i++) {
+        const lg = activeRoute.legs[i];
+        if (lg.type !== "rail") continue;
+        const line = state.railCompiledById.get(lg.lineId);
+        const col = (line && line.col) || "#0052a5";
+        for (let j = 1; j < lg.stations.length - 1; j++) {
+          const s = state.railCompiledStations[lg.stations[j]];
+          if (!s) continue;
+          const sx = s.x * k + tx;
+          const sy = s.y * k + ty;
+          if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 3.6, 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = col;
+          ctx.stroke();
+          if (k >= 8) tryLabel(s.name, sx, sy, "#2c3e50", false);
+        }
+      }
+
+      const drawRoutePin = (stnIdx, badgeText, fillCol) => {
+        const s = state.railCompiledStations[stnIdx];
+        if (!s) return;
+        const sx = s.x * k + tx;
+        const sy = s.y * k + ty;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 13.5, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(sx, sy, 10.5, 0, Math.PI * 2);
+        ctx.fillStyle = fillCol;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+        ctx.font = `800 10.5px ${mapFont}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(badgeText, sx, sy + 0.5);
+
+        const lblPx = Math.round(12 * fScale * 10) / 10;
+        ctx.font = `700 ${lblPx}px ${mapFont}`;
+        ctx.textAlign = "left";
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.98)";
+        ctx.strokeText(s.name, sx + 14, sy);
+        ctx.fillStyle = fillCol;
+        ctx.fillText(s.name, sx + 14, sy);
+      };
+
+      // Transfer markers (between rail legs)
+      const railLegs = activeRoute.legs.filter((lg) => lg.type === "rail");
+      for (let i = 0; i < railLegs.length - 1; i++) {
+        const xferIdx = railLegs[i].stations[railLegs[i].stations.length - 1];
+        drawRoutePin(xferIdx, t("rail.pinTransfer"), "#24476e");
+      }
+      if (state.routeOriginIdx != null) drawRoutePin(state.routeOriginIdx, t("rail.pinOrigin"), "#1e8449");
+      if (state.routeDestIdx != null) drawRoutePin(state.routeDestIdx, t("rail.pinDest"), "#c84b31");
+    } else if (state.railRouteMode) {
+      // Show single selected Origin or Destination pin while user is picking the 2nd station
+      const drawSinglePin = (stnIdx, badgeText, fillCol) => {
+        const s = state.railCompiledStations[stnIdx];
+        if (!s) return;
+        const sx = s.x * k + tx;
+        const sy = s.y * k + ty;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 11, 0, Math.PI * 2);
+        ctx.fillStyle = fillCol;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+        ctx.font = `800 10.5px ${mapFont}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(badgeText, sx, sy + 0.5);
+        tryLabel(s.name, sx + 6, sy, fillCol, true);
+      };
+      if (state.routeOriginIdx != null) drawSinglePin(state.routeOriginIdx, t("rail.pinOrigin"), "#1e8449");
+      if (state.routeDestIdx != null) drawSinglePin(state.routeDestIdx, t("rail.pinDest"), "#c84b31");
+    }
+
     // Selected station highlight ring (even if no line selected)
-    if (state.selectedRailStationIdx != null) {
+    if (state.selectedRailStationIdx != null && !activeRoute) {
       const s = state.railCompiledStations[state.selectedRailStationIdx];
       if (s) {
         const sx = s.x * k + tx;
@@ -3274,6 +3785,8 @@
   function selectRailLine(lineId, opts = { focus: true }) {
     const l = state.railCompiledById.get(lineId);
     if (!l) return;
+    state.railRouteMode = false;
+    if (el.btnRailRoute) el.btnRailRoute.classList.remove("active");
     state.selectedRailLineId = lineId;
     state.selectedRailStationIdx = null;
     state.railDrawerTab = "stations";
@@ -3294,6 +3807,25 @@
   function selectRailStation(stnIdx, opts = { pan: true }) {
     const s = state.railCompiledStations[stnIdx];
     if (!s) return;
+
+    // Smart 2-tap map station picking when Route Planner is open!
+    if (state.railRouteMode && (state.routeOriginIdx == null || state.routeDestIdx == null)) {
+      if (state.routeOriginIdx == null) {
+        state.routeOriginIdx = stnIdx;
+      } else if (state.routeDestIdx == null && stnIdx !== state.routeOriginIdx) {
+        state.routeDestIdx = stnIdx;
+      }
+      if (state.routeOriginIdx != null && state.routeDestIdx != null) {
+        computeRailRoute({ focus: true });
+      } else {
+        renderRailwayDrawer();
+        scheduleRender();
+      }
+      return;
+    }
+
+    state.railRouteMode = false;
+    if (el.btnRailRoute) el.btnRailRoute.classList.remove("active");
     state.selectedRailStationIdx = stnIdx;
     state.mode = "japan";
     el.btnFavorites.classList.remove("active");
@@ -3332,14 +3864,245 @@
     scheduleRender();
   }
 
+  function renderRailRouteDrawer() {
+    const originStn = state.routeOriginIdx != null ? state.railCompiledStations[state.routeOriginIdx] : null;
+    const destStn = state.routeDestIdx != null ? state.railCompiledStations[state.routeDestIdx] : null;
+    const activeRoute = state.routeVariants[state.routeActiveVariant] || null;
+
+    el.drawerKicker.textContent = t("rail.routeBtn");
+    el.drawerTitle.textContent = t("rail.routeTitle");
+    el.drawerSubtitle.textContent = t("rail.routeSubtitle");
+
+    let resultHtml = "";
+    if (originStn && destStn) {
+      if (state.routeOriginIdx === state.routeDestIdx) {
+        resultHtml = `<div class="guide-card"><div class="guide-icon">🚉</div><p>${escapeHtml(t("rail.sameStation"))}</p></div>`;
+      } else if (!state.routeVariants.length) {
+        resultHtml = `<div class="guide-card"><div class="guide-icon">🗺️</div><p>${escapeHtml(t("rail.noRouteFound", { from: originStn.name, to: destStn.name }))}</p></div>`;
+      } else if (activeRoute) {
+        const variantTabs = state.routeVariants.length > 1
+          ? `
+            <div class="route-variant-tabs">
+              ${state.routeVariants.map((v, idx) => `
+                <button type="button" class="route-variant-btn${idx === state.routeActiveVariant ? " active" : ""}" data-route-var="${idx}">
+                  <div class="route-variant-title">${escapeHtml(v.key === "fastest" ? t("rail.optFastest") : t("rail.optNoShinkansen"))}</div>
+                  <div class="route-variant-meta">${escapeHtml(v.transfers === 0 ? t("rail.summaryDirect") : t("rail.summaryTransfers", { n: v.transfers }))} · ${escapeHtml(t("rail.summaryStops", { n: v.totalStops }))}</div>
+                </button>
+              `).join("")}
+            </div>
+          `
+          : "";
+
+        const summaryHtml = `
+          <div class="route-summary-bar">
+            <span class="route-summary-pill">${escapeHtml(activeRoute.transfers === 0 ? t("rail.summaryDirect") : t("rail.summaryTransfers", { n: activeRoute.transfers }))}</span>
+            <span class="route-summary-pill">${escapeHtml(t("rail.summaryStops", { n: activeRoute.totalStops }))}</span>
+            <span class="route-summary-pill">${escapeHtml(t("rail.summaryDist", { km: activeRoute.totalKm }))}</span>
+          </div>
+        `;
+
+        const legsHtml = activeRoute.legs.map((lg, idx) => {
+          if (lg.type === "walk") {
+            const toStn = state.railCompiledStations[lg.toIdx];
+            return `
+              <div class="route-walk-card">
+                <span>🚶</span>
+                <span>${escapeHtml(t("rail.walkTransfer", { name: toStn ? toStn.name : "", m: lg.distM }))}</span>
+              </div>
+            `;
+          }
+          const line = state.railCompiledById.get(lg.lineId);
+          const col = (line && line.col) || "#0052a5";
+          const fromStn = state.railCompiledStations[lg.stations[0]];
+          const toStn = state.railCompiledStations[lg.stations[lg.stations.length - 1]];
+          const midStns = lg.stations.slice(1, -1).map((si) => state.railCompiledStations[si]).filter(Boolean);
+          const isExp = state.routeExpandedLegs.has(idx);
+          const isFirst = lg.stations[0] === state.routeOriginIdx;
+          const isLast = lg.stations[lg.stations.length - 1] === state.routeDestIdx;
+
+          return `
+            <div class="route-leg-card">
+              <div class="route-leg-stripe" style="background:${escapeHtml(col)}"></div>
+              <div class="route-leg-station">
+                <span class="route-pin-badge ${isFirst ? "origin" : "transfer"}">${escapeHtml(isFirst ? t("rail.pinOrigin") : t("rail.pinTransfer"))}</span>
+                <span>${escapeHtml(fromStn ? fromStn.name : "")}</span>
+              </div>
+              <div class="route-leg-line-row">
+                <div class="route-leg-line-top">
+                  <span class="route-leg-line-name">${escapeHtml(line ? line.name : "")}</span>
+                  <span class="rail-cat-pill" style="background:${escapeHtml(col)}">${escapeHtml(line ? railCatLabel(line.cat) : "")}</span>
+                </div>
+                <div class="route-leg-line-op">${escapeHtml(line ? line.op : "")} · ${escapeHtml(t("rail.rideStops", { n: lg.stations.length - 1 }))}</div>
+                ${midStns.length ? `
+                  <button type="button" class="route-stops-toggle" data-toggle-leg="${idx}">
+                    ${escapeHtml(isExp ? t("rail.hideStops") : t("rail.showStops", { n: midStns.length }))} ${isExp ? "▴" : "▾"}
+                  </button>
+                  ${isExp ? `<div class="route-stops-list">${midStns.map((ms) => `<div>• ${escapeHtml(ms.name)}</div>`).join("")}</div>` : ""}
+                ` : ""}
+              </div>
+              <div class="route-leg-station">
+                <span class="route-pin-badge ${isLast ? "dest" : "transfer"}">${escapeHtml(isLast ? t("rail.pinDest") : t("rail.pinTransfer"))}</span>
+                <span>${escapeHtml(toStn ? toStn.name : "")}</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        const rawFrom = state.rawRailStations[state.routeOriginIdx];
+        const rawTo = state.rawRailStations[state.routeDestIdx];
+        const gmapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originStn.name + "駅")}&destination=${encodeURIComponent(destStn.name + "駅")}&travelmode=transit`;
+
+        resultHtml = `
+          ${variantTabs}
+          ${summaryHtml}
+          <div class="route-legs">${legsHtml}</div>
+          <a class="route-gmaps-btn" href="${escapeHtml(gmapsUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("rail.openGoogleMaps"))}</a>
+        `;
+      }
+    } else {
+      resultHtml = `<div class="route-hint-note">💡 ${escapeHtml(t("rail.pickOnMapHint"))}</div>`;
+    }
+
+    el.drawerBody.innerHTML = `
+      <div class="group-detail-bar">
+        <button type="button" class="small-action-btn" id="btn-route-back-all">← ${escapeHtml(t("rail.backOverview"))}</button>
+        <div class="group-detail-actions">
+          ${activeRoute ? `<button type="button" class="group-icon-btn" id="btn-route-focus">⌖ ${escapeHtml(t("rail.focusRoute"))}</button>` : ""}
+          ${(originStn || destStn) ? `<button type="button" class="group-icon-btn danger" id="btn-route-clear">${escapeHtml(t("rail.clearRoute"))}</button>` : ""}
+        </div>
+      </div>
+
+      <div class="route-form-card">
+        <div class="route-inputs-grid">
+          <div class="route-fields">
+            <div class="route-field-wrap">
+              <span class="route-pin-badge origin">${escapeHtml(t("rail.pinOrigin"))}</span>
+              <input type="text" class="route-input" id="route-origin-input" value="${escapeHtml(originStn ? originStn.name : "")}" placeholder="${escapeHtml(t("rail.originPlaceholder"))}" autocomplete="off" />
+              <div class="route-ac-list hidden" id="route-origin-ac"></div>
+            </div>
+            <div class="route-field-wrap">
+              <span class="route-pin-badge dest">${escapeHtml(t("rail.pinDest"))}</span>
+              <input type="text" class="route-input" id="route-dest-input" value="${escapeHtml(destStn ? destStn.name : "")}" placeholder="${escapeHtml(t("rail.destPlaceholder"))}" autocomplete="off" />
+              <div class="route-ac-list hidden" id="route-dest-ac"></div>
+            </div>
+          </div>
+          <button type="button" class="route-swap-btn" id="btn-route-swap" title="${escapeHtml(t("rail.swapBtn"))}">⇅</button>
+        </div>
+      </div>
+
+      ${resultHtml}
+    `;
+
+    // Bind route drawer events
+    document.getElementById("btn-route-back-all").addEventListener("click", () => {
+      state.railRouteMode = false;
+      if (el.btnRailRoute) el.btnRailRoute.classList.remove("active");
+      renderRailwayDrawer();
+      updateBreadcrumb();
+      scheduleRender();
+    });
+    const focusBtn = document.getElementById("btn-route-focus");
+    if (focusBtn && activeRoute) {
+      focusBtn.addEventListener("click", () => {
+        zoomToBbox(activeRoute.bbox, { drawerOpen: true, padding: 54, duration: 360 });
+      });
+    }
+    const clearBtn = document.getElementById("btn-route-clear");
+    if (clearBtn) clearBtn.addEventListener("click", clearRailRoute);
+
+    document.getElementById("btn-route-swap").addEventListener("click", () => {
+      const tmp = state.routeOriginIdx;
+      state.routeOriginIdx = state.routeDestIdx;
+      state.routeDestIdx = tmp;
+      if (state.routeOriginIdx != null && state.routeDestIdx != null) computeRailRoute({ focus: false });
+      else { renderRailwayDrawer(); scheduleRender(); }
+    });
+
+    el.drawerBody.querySelectorAll("[data-route-var]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.routeActiveVariant = Number(btn.dataset.routeVar);
+        state.routeExpandedLegs.clear();
+        renderRailwayDrawer();
+        scheduleRender();
+      });
+    });
+
+    el.drawerBody.querySelectorAll("[data-toggle-leg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const li = Number(btn.dataset.toggleLeg);
+        if (state.routeExpandedLegs.has(li)) state.routeExpandedLegs.delete(li);
+        else state.routeExpandedLegs.add(li);
+        renderRailwayDrawer();
+      });
+    });
+
+    // Autocomplete helper for Origin / Destination inputs
+    const bindStationAutocomplete = (inputId, acId, isOrigin) => {
+      const inp = document.getElementById(inputId);
+      const ac = document.getElementById(acId);
+      if (!inp || !ac) return;
+      const updateList = () => {
+        const q = inp.value.trim().toLowerCase();
+        if (!q) { ac.classList.add("hidden"); return; }
+        const hits = state.railCompiledStations
+          .filter((s) => s.name.toLowerCase().includes(q))
+          .sort((a, b) => {
+            const aExact = a.name.toLowerCase() === q ? 1 : 0;
+            const bExact = b.name.toLowerCase() === q ? 1 : 0;
+            if (aExact !== bExact) return bExact - aExact;
+            return b.lines.length - a.lines.length;
+          })
+          .slice(0, 12);
+        if (!hits.length) { ac.classList.add("hidden"); return; }
+        ac.innerHTML = hits.map((s) => {
+          const firstLine = state.railCompiledById.get(s.lines[0]);
+          const sub = firstLine ? `${firstLine.name}${s.lines.length > 1 ? ` +${s.lines.length - 1}` : ""}` : "";
+          return `
+            <button type="button" class="route-ac-item" data-ac-stn="${s.idx}">
+              <span>🚉 ${escapeHtml(s.name)}</span>
+              <span class="route-ac-sub">${escapeHtml(sub)}</span>
+            </button>
+          `;
+        }).join("");
+        ac.classList.remove("hidden");
+        ac.querySelectorAll("[data-ac-stn]").forEach((item) => {
+          item.addEventListener("mousedown", (e) => {
+            e.preventDefault();
+            const picked = Number(item.dataset.acStn);
+            if (isOrigin) state.routeOriginIdx = picked;
+            else state.routeDestIdx = picked;
+            ac.classList.add("hidden");
+            if (state.routeOriginIdx != null && state.routeDestIdx != null) {
+              computeRailRoute({ focus: true });
+            } else {
+              renderRailwayDrawer();
+              scheduleRender();
+            }
+          });
+        });
+      };
+      inp.addEventListener("input", updateList);
+      inp.addEventListener("focus", updateList);
+      inp.addEventListener("blur", () => setTimeout(() => ac.classList.add("hidden"), 160));
+    };
+
+    bindStationAutocomplete("route-origin-input", "route-origin-ac", true);
+    bindStationAutocomplete("route-dest-input", "route-dest-ac", false);
+  }
+
   function renderRailwayDrawer() {
     el.districtStrip.classList.add("hidden");
     el.drawerBody.scrollTop = 0;
     if (el.drawerScrollWrap) el.drawerScrollWrap.scrollTop = 0;
 
+    if (state.railRouteMode) {
+      renderRailRouteDrawer();
+      return;
+    }
+
     const attById = new Map(allAttractions().map((a) => [a.id, a]));
 
-    // View C: Selected Station (Shows all transfer lines + nearby spots)
+    // View C: Selected Station (Shows all transfer lines + Set Origin/Dest + nearby spots)
     if (state.selectedRailStationIdx != null) {
       const s = state.railCompiledStations[state.selectedRailStationIdx];
       if (!s) return;
@@ -3355,6 +4118,10 @@
       el.drawerBody.innerHTML = `
         <div class="group-detail-bar">
           <button type="button" class="small-action-btn" id="btn-rail-stn-back">← ${escapeHtml(state.selectedRailLineId != null ? t("rail.focusLine") : t("rail.backOverview"))}</button>
+        </div>
+        <div class="station-route-actions">
+          <button type="button" class="stn-route-btn origin" id="btn-stn-set-origin">🟢 ${escapeHtml(t("rail.setOrigin"))}</button>
+          <button type="button" class="stn-route-btn dest" id="btn-stn-set-dest">🔴 ${escapeHtml(t("rail.setDest"))}</button>
         </div>
         <div class="drawer-section-bar">
           <h3>${escapeHtml(t("rail.stationLinesHeading", { n: servingLines.length }))}</h3>
@@ -3375,6 +4142,12 @@
         renderRailwayDrawer();
         updateBreadcrumb();
         scheduleRender();
+      });
+      document.getElementById("btn-stn-set-origin").addEventListener("click", () => {
+        openRailRoutePlanner({ originIdx: s.idx });
+      });
+      document.getElementById("btn-stn-set-dest").addEventListener("click", () => {
+        openRailRoutePlanner({ destIdx: s.idx });
       });
       bindRailLineCardEvents(el.drawerBody);
       bindCardEvents(el.drawerBody);
@@ -3464,12 +4237,16 @@
 
     const displayList = filtered.slice(0, 120);
     el.drawerBody.innerHTML = `
+      <button type="button" class="primary-btn" id="btn-overview-open-route" style="width:100%">🧭 ${escapeHtml(t("rail.routeTitle"))}</button>
       <input type="text" class="rail-inline-filter" id="rail-inline-filter" value="${escapeHtml(state.railFilterText)}" placeholder="${escapeHtml(t("rail.filterLinesPlaceholder"))}" autocomplete="off" />
       <div class="drawer-section-bar">
         <h3>🚅 ${escapeHtml(t("rail.linesCount", { n: filtered.length }))}</h3>
       </div>
       ${displayList.map((l) => buildRailLineCardHtml(l)).join("")}
     `;
+
+    const routeBtn = document.getElementById("btn-overview-open-route");
+    if (routeBtn) routeBtn.addEventListener("click", () => openRailRoutePlanner());
 
     const filterInput = document.getElementById("rail-inline-filter");
     if (filterInput) {
@@ -3527,6 +4304,7 @@
     if (el.regionBar) el.regionBar.classList.toggle("hidden", isRail);
     if (el.railFilterBar) el.railFilterBar.classList.toggle("hidden", !isRail);
     if (el.btnRailList) el.btnRailList.classList.toggle("hidden", !isRail);
+    if (el.btnRailRoute) el.btnRailRoute.classList.toggle("hidden", !isRail);
     if (el.searchDropdown) el.searchDropdown.classList.add("hidden");
     if (el.searchInput) {
       el.searchInput.value = "";
@@ -3776,13 +4554,19 @@
     if (el.btnRailList) {
       el.btnRailList.addEventListener("click", () => {
         if (state.appMode !== "railway") return;
+        state.railRouteMode = false;
+        if (el.btnRailRoute) el.btnRailRoute.classList.remove("active");
         state.mode = "japan";
         el.btnFavorites.classList.remove("active");
         if (el.btnGroups) el.btnGroups.classList.remove("active");
         openDrawer();
         renderRailwayDrawer();
         updateBreadcrumb();
+        scheduleRender();
       });
+    }
+    if (el.btnRailRoute) {
+      el.btnRailRoute.addEventListener("click", () => openRailRoutePlanner());
     }
     document.querySelectorAll(".lang-opt").forEach((btn) => {
       btn.addEventListener("click", () => switchLanguage(btn.dataset.langOpt));
@@ -4223,8 +5007,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797603695").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797603695").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797605370").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797605370").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 
@@ -4279,6 +5063,8 @@
           railLines: state.railCompiledLines.length,
           railStations: state.railCompiledStations.length,
           selectedRailLineId: state.selectedRailLineId,
+          railRouteMode: state.railRouteMode,
+          routeVariants: state.routeVariants.length,
           cam: { ...state.cam },
           prefCount: state.prefItems.length,
           pinCount: state.activePins.length,
@@ -4287,6 +5073,8 @@
         selectRailLine,
         selectRailStation,
         setRailCategoryFilter,
+        openRailRoutePlanner,
+        clearRailRoute,
         selectPrefecture,
         selectMunicipality,
         returnToJapan,
