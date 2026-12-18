@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>日本旅圖 — 互動式日本旅遊地圖</title>
     <link rel="icon" type="image/png" href="./assets/icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -28,7 +28,7 @@
       </nav>
 
       <!-- Global Search -->
-      <div class="search-wrap">
+      <div class="search-wrap" id="search-wrap">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="11" cy="11" r="7"></circle>
           <path d="M20 20l-3.5-3.5"></path>
@@ -45,6 +45,12 @@
 
       <!-- Action Buttons -->
       <div class="top-actions">
+        <button class="pill-btn mobile-search-btn" id="btn-mobile-search" title="搜尋景點或縣市" aria-label="搜尋">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="M20 20l-3.5-3.5"></path>
+          </svg>
+        </button>
         <div class="font-switcher" title="切換介面與地圖字體風格">
           <span class="font-switcher-icon">字</span>
           <select id="font-select" aria-label="字體風格">
@@ -57,7 +63,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 21s-7-4.5-9.5-9C.8 8.7 2.8 5 6.5 5c2.1 0 3.7 1.1 4.5 2.5C11.8 6.1 13.4 5 15.5 5 19.2 5 21.2 8.7 19.5 12c-2.5 4.5-7.5 9-7.5 9z"></path>
           </svg>
-          <span>收藏</span>
+          <span class="btn-fav-label">收藏</span>
           <span class="badge-count" id="fav-count">0</span>
         </button>
       </div>
@@ -116,8 +122,12 @@
       </div>
     </main>
 
-    <!-- Right Sliding Explorer Drawer -->
+    <!-- Right Sliding Explorer Drawer (Bottom Sheet on Mobile) -->
     <aside class="side-drawer closed" id="side-drawer">
+      <div class="mobile-sheet-bar" id="mobile-sheet-bar" title="點擊展開或收合景點面板">
+        <span class="sheet-pill"></span>
+        <span class="sheet-toggle-label" id="sheet-toggle-label">收合看地圖</span>
+      </div>
       <div class="drawer-header" id="drawer-header">
         <div class="drawer-title-group">
           <div class="drawer-kicker" id="drawer-kicker">地區探索</div>

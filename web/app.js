@@ -29,8 +29,30 @@
     kyushu: "#df9aa9",
   };
 
-  const DRAWER_OCCUPIED_WIDTH = 468;
-  const INSET_BOX = { x: 22, y: 132, w: 196, h: 152 };
+  function isMobileViewport() {
+    return stageWidth <= 900;
+  }
+
+  function getInsetBox() {
+    if (stageWidth <= 600) {
+      return { x: 10, y: 112, w: 116, h: 92 };
+    }
+    if (stageWidth <= 900) {
+      return { x: 12, y: 116, w: 146, h: 114 };
+    }
+    return { x: 22, y: 132, w: 196, h: 152 };
+  }
+
+  function getViewportInsets(drawerOpen) {
+    const mobile = isMobileViewport();
+    const isPeek = el.drawer.classList.contains("peek");
+    const top = mobile ? (state.mode === "japan" ? 112 : 96) : 76;
+    const right = !mobile && drawerOpen ? 468 : 0;
+    const bottom = mobile
+      ? (drawerOpen ? (isPeek ? 128 : Math.round(stageHeight * 0.47) + 48) : 64)
+      : 48;
+    return { top, right, bottom };
+  }
 
   // Application State
   const state = {
@@ -71,13 +93,17 @@
     cam: { k: 1, tx: 0, ty: 0 },
     animId: 0,
 
-    // Pointer drag state
+    // Pointer drag & multi-touch pinch state
     dragging: false,
     dragStartX: 0,
     dragStartY: 0,
     dragLastX: 0,
     dragLastY: 0,
     dragMoved: false,
+    activePointers: new Map(),
+    pinchStartDist: 0,
+    pinchLastMidX: 0,
+    pinchLastMidY: 0,
 
     // Lightbox & custom modal state
     lbImages: [],
@@ -102,6 +128,7 @@
 
   // DOM Elements
   const el = {
+    app: document.getElementById("app"),
     stage: document.getElementById("map-stage"),
     canvas: document.getElementById("japan-canvas"),
     loading: document.getElementById("loading-overlay"),
@@ -117,6 +144,8 @@
     mapHint: document.getElementById("map-hint"),
     mapHintText: document.getElementById("map-hint-text"),
 
+    searchWrap: document.getElementById("search-wrap"),
+    btnMobileSearch: document.getElementById("btn-mobile-search"),
     searchInput: document.getElementById("search-input"),
     searchClear: document.getElementById("search-clear"),
     searchDropdown: document.getElementById("search-dropdown"),
@@ -126,6 +155,8 @@
     fontSelect: document.getElementById("font-select"),
 
     drawer: document.getElementById("side-drawer"),
+    mobileSheetBar: document.getElementById("mobile-sheet-bar"),
+    sheetToggleLabel: document.getElementById("sheet-toggle-label"),
     drawerKicker: document.getElementById("drawer-kicker"),
     drawerTitle: document.getElementById("drawer-title"),
     drawerSubtitle: document.getElementById("drawer-subtitle"),
@@ -246,12 +277,13 @@
       }
     }
 
-    const padLeft = 86;
-    const padRight = 68;
-    const padTop = 122;
-    const padBottom = 60;
-    const availW = Math.max(300, stageWidth - padLeft - padRight);
-    const availH = Math.max(240, stageHeight - padTop - padBottom);
+    const mobile = isMobileViewport();
+    const padLeft = mobile ? 14 : 86;
+    const padRight = mobile ? 14 : 68;
+    const padTop = mobile ? 116 : 122;
+    const padBottom = mobile ? 68 : 60;
+    const availW = Math.max(240, stageWidth - padLeft - padRight);
+    const availH = Math.max(220, stageHeight - padTop - padBottom);
 
     const spanX = (maxLon - minLon) * DEG;
     const spanY = maxMy - minMy;
@@ -345,14 +377,18 @@
         if (my > maxMy) maxMy = my;
       }
     }
-    const padX = 14, padTop = 44, padBottom = 12;
-    const w = INSET_BOX.w - padX * 2;
-    const h = INSET_BOX.h - padTop - padBottom;
+    const box = getInsetBox();
+    const compact = box.w < 140;
+    const padX = compact ? 8 : 14;
+    const padTop = compact ? 30 : 44;
+    const padBottom = compact ? 8 : 12;
+    const w = box.w - padX * 2;
+    const h = box.h - padTop - padBottom;
     const spanX = (maxLon - minLon) * DEG;
     const spanY = maxMy - minMy;
     const sc = Math.min(w / spanX, h / spanY);
-    const ox = INSET_BOX.x + padX + (w - spanX * sc) / 2;
-    const oy = INSET_BOX.y + padTop + (h - spanY * sc) / 2;
+    const ox = box.x + padX + (w - spanX * sc) / 2;
+    const oy = box.y + padTop + (h - spanY * sc) / 2;
     const projInset = (lon, lat) => [ox + (lon - minLon) * DEG * sc, oy + (maxMy - mercY(lat)) * sc];
     return compilePolygons(okiFeature.geometry, projInset).path2d;
   }
@@ -770,11 +806,13 @@
   }
 
   function drawOkinawaInset(isHovered) {
+    const box = getInsetBox();
+    const compact = box.w < 140;
     const dimmed = state.activeRegion !== "all" && state.activeRegion !== "kyushu";
     ctx.save();
     ctx.globalAlpha = dimmed ? 0.3 : 1;
 
-    drawRoundedRect(INSET_BOX.x, INSET_BOX.y, INSET_BOX.w, INSET_BOX.h, 12);
+    drawRoundedRect(box.x, box.y, box.w, box.h, compact ? 10 : 12);
     ctx.fillStyle = isHovered ? "rgba(255, 250, 244, 0.96)" : "rgba(229, 240, 247, 0.92)";
     ctx.fill();
     ctx.setLineDash([5, 4]);
@@ -785,16 +823,16 @@
 
     const titleFont = CANVAS_TITLE_FONT_MAP[getActiveFontTheme()];
     const bodyFont = CANVAS_FONT_MAP[getActiveFontTheme()];
+    const okiCnt = getAttractionsByPref("47").length;
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    ctx.font = `700 12.5px ${titleFont}`;
+    ctx.font = `700 ${compact ? 11 : 12.5}px ${titleFont}`;
     ctx.fillStyle = "#24476e";
-    ctx.fillText("沖繩縣 Okinawa", INSET_BOX.x + 12, INSET_BOX.y + 22);
+    ctx.fillText(compact ? "沖繩縣" : "沖繩縣 Okinawa", box.x + (compact ? 8 : 12), box.y + (compact ? 17 : 22));
 
-    const okiCnt = getAttractionsByPref("47").length;
-    ctx.font = `500 10.5px ${bodyFont}`;
+    ctx.font = `500 ${compact ? 9.5 : 10.5}px ${bodyFont}`;
     ctx.fillStyle = "#5b6d82";
-    ctx.fillText(`精選 ${okiCnt} 個景點 · 點擊放大`, INSET_BOX.x + 12, INSET_BOX.y + 37);
+    ctx.fillText(compact ? `${okiCnt} 處景點 · 點擊` : `精選 ${okiCnt} 個景點 · 點擊放大`, box.x + (compact ? 8 : 12), box.y + (compact ? 29 : 37));
 
     if (state.okinawaInsetPath) {
       ctx.fillStyle = isHovered ? REGION_HOVER_COLORS.kyushu : REGION_COLORS.kyushu;
@@ -870,23 +908,25 @@
 
     // 1. Okinawa Inset in nationwide mode
     if (!isPrefMode) {
+      const box = getInsetBox();
       if (
-        sx >= INSET_BOX.x && sx <= INSET_BOX.x + INSET_BOX.w &&
-        sy >= INSET_BOX.y && sy <= INSET_BOX.y + INSET_BOX.h
+        sx >= box.x && sx <= box.x + box.w &&
+        sy >= box.y && sy <= box.y + box.h
       ) {
         return { type: "inset", code: "47" };
       }
     }
 
-    // 2. Active attraction pins (screen space — always easy to click even on tiny islands!)
+    // 2. Active attraction pins (screen space — generous hit radius for touch & tiny islands!)
     if (isPrefMode) {
+      const hitR = isMobileViewport() ? 18 : 14;
       for (let i = state.activePins.length - 1; i >= 0; i--) {
         const p = state.activePins[i];
         const px = p.cx * k + tx;
         const py = p.cy * k + ty;
         const dx = sx - px;
         const dy = sy - py;
-        if (dx * dx + dy * dy <= 14 * 14) {
+        if (dx * dx + dy * dy <= hitR * hitR) {
           return { type: "pin", code: p.muniCode, pin: p };
         }
       }
@@ -977,7 +1017,7 @@
 
   function zoomToBbox(bbox, opts = {}) {
     const drawerOpen = opts.drawerOpen ?? !el.drawer.classList.contains("closed");
-    const pad = opts.padding ?? 44;
+    const pad = opts.padding ?? (isMobileViewport() ? 18 : 44);
     const duration = opts.duration ?? 360;
 
     const dx = Math.max(bbox[2] - bbox[0], 1);
@@ -985,12 +1025,13 @@
     const cx = (bbox[0] + bbox[2]) / 2;
     const cy = (bbox[1] + bbox[3]) / 2;
 
-    const availW = Math.max(360, stageWidth - (drawerOpen ? DRAWER_OCCUPIED_WIDTH : 0) - pad * 2);
-    const availH = Math.max(300, stageHeight - 146 - pad);
-    const scale = Math.max(0.95, Math.min(55, 0.88 / Math.max(dx / availW, dy / availH)));
+    const insets = getViewportInsets(drawerOpen);
+    const availW = Math.max(200, stageWidth - insets.right - pad * 2);
+    const availH = Math.max(160, stageHeight - insets.top - insets.bottom - pad * 2);
+    const scale = Math.max(0.9, Math.min(55, 0.88 / Math.max(dx / availW, dy / availH)));
 
-    const centerX = (stageWidth - (drawerOpen ? DRAWER_OCCUPIED_WIDTH : 0)) / 2;
-    const centerY = 76 + (stageHeight - 120) / 2;
+    const centerX = (stageWidth - insets.right) / 2;
+    const centerY = insets.top + (stageHeight - insets.top - insets.bottom) / 2;
 
     animateCameraTo(scale, centerX - scale * cx, centerY - scale * cy, duration);
   }
@@ -1051,9 +1092,11 @@
     state.hoverTarget = null;
     hideTooltip();
 
+    el.app.classList.add("in-subview");
     el.regionBar.classList.add("fade-out");
     el.btnBackJapan.classList.remove("hidden");
     el.btnFavorites.classList.remove("active");
+    if (el.searchWrap) el.searchWrap.classList.remove("mobile-open");
 
     const hasRemoteIslands = Array.isArray(pref.excludeCodesInFit) && pref.excludeCodesInFit.length > 0;
     el.btnToggleIslands.classList.toggle("hidden", !hasRemoteIslands);
@@ -1105,12 +1148,13 @@
       if (dx > 0 && dy > 0) {
         const cx = (b[0] + b[2]) / 2;
         const cy = (b[1] + b[3]) / 2;
-        const availW = Math.max(360, stageWidth - DRAWER_OCCUPIED_WIDTH - 120);
-        const availH = Math.max(300, stageHeight - 200);
+        const insets = getViewportInsets(true);
+        const availW = Math.max(200, stageWidth - insets.right - 64);
+        const availH = Math.max(160, stageHeight - insets.top - insets.bottom - 40);
         const fitK = 0.42 / Math.max(dx / availW, dy / availH);
         const targetK = Math.max(state.cam.k, Math.min(fitK, state.cam.k * 1.6, 48));
-        const centerX = (stageWidth - DRAWER_OCCUPIED_WIDTH) / 2;
-        const centerY = 76 + (stageHeight - 120) / 2;
+        const centerX = (stageWidth - insets.right) / 2;
+        const centerY = insets.top + (stageHeight - insets.top - insets.bottom) / 2;
         animateCameraTo(targetK, centerX - targetK * cx, centerY - targetK * cy, 300);
       }
     }
@@ -1135,6 +1179,7 @@
     state.hoverTarget = null;
     hideTooltip();
 
+    el.app.classList.remove("in-subview");
     el.regionBar.classList.remove("fade-out");
     el.btnBackJapan.classList.add("hidden");
     el.btnToggleIslands.classList.add("hidden");
@@ -1152,24 +1197,61 @@
     scheduleRender();
   }
 
-  /* -------------------- Canvas Pointer & Wheel Interactions -------------------- */
+  /* -------------------- Canvas Pointer, Multi-Touch Pinch & Wheel -------------------- */
   function bindCanvasEvents() {
     canvas.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
       cancelCameraAnim();
-      state.dragging = true;
-      state.dragMoved = false;
-      state.dragStartX = e.clientX;
-      state.dragStartY = e.clientY;
-      state.dragLastX = e.clientX;
-      state.dragLastY = e.clientY;
       canvas.setPointerCapture(e.pointerId);
+      state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (state.activePointers.size === 1) {
+        state.dragging = true;
+        state.dragMoved = false;
+        state.dragStartX = e.clientX;
+        state.dragStartY = e.clientY;
+        state.dragLastX = e.clientX;
+        state.dragLastY = e.clientY;
+      } else if (state.activePointers.size === 2) {
+        // Begin 2-finger pinch-to-zoom
+        state.dragging = false;
+        state.dragMoved = true;
+        const pts = Array.from(state.activePointers.values());
+        state.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        state.pinchLastMidX = (pts[0].x + pts[1].x) / 2;
+        state.pinchLastMidY = (pts[0].y + pts[1].y) / 2;
+        hideTooltip();
+      }
     });
 
     canvas.addEventListener("pointermove", (e) => {
       const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
+
+      if (state.activePointers.has(e.pointerId)) {
+        state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // 2-finger pinch zoom + midpoint pan
+      if (state.activePointers.size >= 2) {
+        const pts = Array.from(state.activePointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+
+        const panDx = midX - state.pinchLastMidX;
+        const panDy = midY - state.pinchLastMidY;
+        state.cam.tx += panDx;
+        state.cam.ty += panDy;
+
+        const factor = dist / Math.max(state.pinchStartDist, 1);
+        state.pinchStartDist = dist;
+        state.pinchLastMidX = midX;
+        state.pinchLastMidY = midY;
+        zoomAroundPoint(factor, midX - rect.left, midY - rect.top, false);
+        return;
+      }
 
       if (state.dragging) {
         const dx = e.clientX - state.dragLastX;
@@ -1178,8 +1260,9 @@
         state.dragLastY = e.clientY;
 
         if (!state.dragMoved) {
+          const threshold = e.pointerType === "touch" ? 7 : 4;
           const totalDist = Math.hypot(e.clientX - state.dragStartX, e.clientY - state.dragStartY);
-          if (totalDist >= 4) {
+          if (totalDist >= threshold) {
             state.dragMoved = true;
             canvas.classList.add("dragging");
             hideTooltip();
@@ -1193,6 +1276,9 @@
         }
         return;
       }
+
+      // Skip hover tooltips on touch pointers
+      if (e.pointerType === "touch") return;
 
       // Hover hit-testing (only redraw canvas when hovered target changes!)
       const hit = hitTest(sx, sy);
@@ -1210,20 +1296,36 @@
       }
     });
 
-    canvas.addEventListener("pointerup", (e) => {
-      if (!state.dragging) return;
+    function endPointer(e) {
+      const wasTracked = state.activePointers.has(e.pointerId);
+      state.activePointers.delete(e.pointerId);
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+
+      if (state.activePointers.size === 1) {
+        // Transition smoothly from 2-finger pinch back to 1-finger pan
+        const rem = Array.from(state.activePointers.values())[0];
+        state.dragging = true;
+        state.dragMoved = true;
+        state.dragLastX = rem.x;
+        state.dragLastY = rem.y;
+        return;
+      }
+
+      if (!wasTracked && !state.dragging) return;
       const wasDrag = state.dragMoved;
       state.dragging = false;
       state.dragMoved = false;
       canvas.classList.remove("dragging");
-      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
 
-      if (!wasDrag) {
+      if (!wasDrag && e.type === "pointerup") {
         const rect = canvas.getBoundingClientRect();
         const hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
         handleCanvasClick(hit);
       }
-    });
+    }
+
+    canvas.addEventListener("pointerup", endPointer);
+    canvas.addEventListener("pointercancel", endPointer);
 
     canvas.addEventListener("pointerleave", () => {
       if (state.dragging) return;
@@ -1325,13 +1427,31 @@
 
   /* -------------------- Drawer Rendering -------------------- */
   function openDrawer() {
-    el.drawer.classList.remove("closed");
+    el.drawer.classList.remove("closed", "peek");
     el.mapHint.classList.add("shifted");
+    el.app.classList.add("mobile-sheet-open");
+    el.app.classList.remove("mobile-sheet-peek");
+    if (el.sheetToggleLabel) el.sheetToggleLabel.textContent = "收合看地圖";
   }
 
   function closeDrawer() {
     el.drawer.classList.add("closed");
+    el.drawer.classList.remove("peek");
     el.mapHint.classList.remove("shifted");
+    el.app.classList.remove("mobile-sheet-open", "mobile-sheet-peek");
+  }
+
+  function toggleMobileSheetPeek() {
+    if (!isMobileViewport() || el.drawer.classList.contains("closed")) return;
+    const isNowPeek = el.drawer.classList.toggle("peek");
+    el.app.classList.toggle("mobile-sheet-peek", isNowPeek);
+    el.app.classList.toggle("mobile-sheet-open", !isNowPeek);
+    if (el.sheetToggleLabel) {
+      el.sheetToggleLabel.textContent = isNowPeek ? "展開景點列表" : "收合看地圖";
+    }
+    if (state.mode === "prefecture" && state.selectedPrefCode) {
+      focusPrefectureCamera(state.selectedPrefCode, 280);
+    }
   }
 
   function renderPrefectureDrawer() {
@@ -1434,6 +1554,7 @@
 
   function renderFavoritesDrawer() {
     state.mode = "favorites";
+    el.app.classList.add("in-subview");
     el.btnFavorites.classList.add("active");
     el.drawerKicker.textContent = "MY TRAVEL WISHLIST";
     el.drawerTitle.textContent = "我的收藏景點";
@@ -1733,12 +1854,16 @@
     el.searchDropdown.querySelectorAll("[data-search-pref]").forEach((btn) => {
       btn.addEventListener("click", () => {
         el.searchDropdown.classList.add("hidden");
+        if (el.searchWrap) el.searchWrap.classList.remove("mobile-open");
+        if (el.btnMobileSearch) el.btnMobileSearch.classList.remove("active");
         selectPrefecture(btn.dataset.searchPref);
       });
     });
     el.searchDropdown.querySelectorAll("[data-search-att]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         el.searchDropdown.classList.add("hidden");
+        if (el.searchWrap) el.searchWrap.classList.remove("mobile-open");
+        if (el.btnMobileSearch) el.btnMobileSearch.classList.remove("active");
         const att = allAttractions().find((a) => a.id === btn.dataset.searchAtt);
         if (att) {
           await selectPrefecture(att.prefCode, att.municipalityCode);
@@ -1757,6 +1882,17 @@
     if (el.fontSelect) {
       el.fontSelect.addEventListener("change", (e) => applyFontTheme(e.target.value));
     }
+    if (el.btnMobileSearch && el.searchWrap) {
+      el.btnMobileSearch.addEventListener("click", () => {
+        const opened = el.searchWrap.classList.toggle("mobile-open");
+        el.btnMobileSearch.classList.toggle("active", opened);
+        if (opened) setTimeout(() => el.searchInput.focus(), 40);
+        else el.searchDropdown.classList.add("hidden");
+      });
+    }
+    if (el.mobileSheetBar) {
+      el.mobileSheetBar.addEventListener("click", toggleMobileSheetPeek);
+    }
 
     el.btnToggleIslands.addEventListener("click", () => {
       if (!state.selectedPrefCode) return;
@@ -1766,12 +1902,12 @@
     });
 
     el.btnZoomIn.addEventListener("click", () => {
-      const drawerOpen = !el.drawer.classList.contains("closed");
-      zoomAroundPoint(1.45, (stageWidth - (drawerOpen ? DRAWER_OCCUPIED_WIDTH : 0)) / 2, stageHeight / 2, true);
+      const insets = getViewportInsets(!el.drawer.classList.contains("closed"));
+      zoomAroundPoint(1.45, (stageWidth - insets.right) / 2, insets.top + (stageHeight - insets.top - insets.bottom) / 2, true);
     });
     el.btnZoomOut.addEventListener("click", () => {
-      const drawerOpen = !el.drawer.classList.contains("closed");
-      zoomAroundPoint(0.68, (stageWidth - (drawerOpen ? DRAWER_OCCUPIED_WIDTH : 0)) / 2, stageHeight / 2, true);
+      const insets = getViewportInsets(!el.drawer.classList.contains("closed"));
+      zoomAroundPoint(0.68, (stageWidth - insets.right) / 2, insets.top + (stageHeight - insets.top - insets.bottom) / 2, true);
     });
     el.btnZoomReset.addEventListener("click", () => {
       if (state.mode === "prefecture" && state.selectedPrefCode) {

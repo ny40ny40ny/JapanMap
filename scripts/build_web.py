@@ -195,21 +195,13 @@ def build_styles_css() -> None:
     css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
     # Strip local @font-face blocks pointing to /web/fonts/*.ttf (Google Fonts handles web fonts!)
     css = re.sub(r"@font-face\s*\{[^}]*\}\s*", "", css, flags=re.S)
-    css = css.rstrip() + "\n" + MOBILE_CSS
-    (DOCS_DIR / "styles.css").write_text(css, encoding="utf-8")
+    (DOCS_DIR / "styles.css").write_text(css.strip() + "\n", encoding="utf-8")
 
 
 def build_app_js() -> None:
     js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
 
-    # 1. Make drawer occupied width responsive for mobile bottom sheet
-    js = js.replace(
-        "const DRAWER_OCCUPIED_WIDTH = 468;",
-        "const getDrawerOccupiedWidth = () => (window.innerWidth <= 900 ? 0 : 468);",
-    )
-    js = js.replace("DRAWER_OCCUPIED_WIDTH", "getDrawerOccupiedWidth()")
-
-    # 2. Inject web storage + file input helpers before Pure Mercator Math
+    # 1. Inject web storage + file input helpers before Pure Mercator Math
     js = js.replace(
         "  /* -------------------- Pure Mercator Math -------------------- */",
         WEB_STORAGE_HELPERS + "\n  /* -------------------- Pure Mercator Math -------------------- */",
