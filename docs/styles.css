@@ -4253,6 +4253,150 @@ button, input, textarea, select {
   margin: 12px 0 6px;
 }
 
+/* Floating Batch Multi-Select -> Add to Group Bar */
+.batch-group-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 13px;
+  border-radius: 99px;
+  background: #1b2d42;
+  color: #fff;
+  box-shadow: 0 10px 28px rgba(27, 45, 66, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  max-width: calc(100vw - 24px);
+}
+.batch-bar-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #1d7a65;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.batch-bar-text {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.batch-bar-add {
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 99px;
+  border: none;
+  background: #1d7a65;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s;
+}
+.batch-bar-add:hover {
+  background: #166251;
+}
+.batch-bar-clear {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.batch-bar-clear:hover {
+  background: var(--vermilion);
+}
+.card-batch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(27, 45, 66, 0.16);
+  background: #fff;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.card-batch-btn:hover {
+  border-color: #1d7a65;
+  color: #1d7a65;
+}
+.card-batch-btn.active {
+  background: #1d7a65;
+  border-color: #1d7a65;
+  color: #fff;
+}
+.attraction-card.batch-selected {
+  border-color: #1d7a65;
+  box-shadow: 0 0 0 1.8px rgba(29, 122, 101, 0.42);
+}
+.rail-stn-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rail-stn-row .rail-stn-item {
+  flex: 1;
+  min-width: 0;
+}
+.rail-stn-batch-btn {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(27, 45, 66, 0.14);
+  background: #fff;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.14s;
+}
+.rail-stn-batch-btn:hover {
+  border-color: #1d7a65;
+  color: #1d7a65;
+}
+.rail-stn-batch-btn.active {
+  background: #1d7a65;
+  border-color: #1d7a65;
+  color: #fff;
+}
+@media (max-width: 900px) {
+  .batch-group-bar {
+    bottom: calc(56px + env(safe-area-inset-bottom) + 52px);
+    padding: 6px 8px 6px 10px;
+    gap: 7px;
+  }
+  .batch-bar-text {
+    font-size: 12px;
+  }
+  .batch-bar-add {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+}
+
 @media (max-width: 900px) {
   .admin-sheet {
     width: 100%;
