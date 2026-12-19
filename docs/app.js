@@ -84,6 +84,8 @@
 
     // View & interaction state
     appMode: "attractions", // 'attractions' | 'railway'
+    showSpotsLayer: true,
+    showRailsLayer: true,
     mode: "japan", // 'japan' | 'prefecture' | 'favorites' | 'groups'
     activeRegion: "all",
     selectedPrefCode: null,
@@ -244,6 +246,8 @@
     btnRailList: document.getElementById("btn-rail-list"),
     btnRailRoute: document.getElementById("btn-rail-route"),
     btnToggleIslands: document.getElementById("btn-toggle-islands"),
+    btnLayerSpots: document.getElementById("btn-layer-spots"),
+    btnLayerRails: document.getElementById("btn-layer-rails"),
     btnZoomIn: document.getElementById("btn-zoom-in"),
     btnZoomOut: document.getElementById("btn-zoom-out"),
     btnZoomReset: document.getElementById("btn-zoom-reset"),
@@ -1290,6 +1294,62 @@
           ctx.stroke(aMuni.path2d);
         }
       }
+
+      // 4b. District-Scoped Railway Overlay in Regions Mode (clipped strictly to clicked Prefecture or Sub-District!)
+      if (state.showRailsLayer && state.railLoaded) {
+        const selMuni = state.selectedMuniCode ? state.muniItemByCode.get(state.selectedMuniCode) : null;
+        const selPref = state.prefItemByCode.get(state.selectedPrefCode);
+        const clipTarget = (selMuni && selMuni.prefCode === state.selectedPrefCode) ? selMuni : selPref;
+        if (clipTarget) {
+          const cb = clipTarget.bbox;
+          const logK = Math.log2(Math.max(1, k));
+          ctx.save();
+          ctx.clip(clipTarget.path2d);
+          ctx.lineJoin = "bevel";
+          ctx.lineCap = "butt";
+          for (let i = state.railCompiledLines.length - 1; i >= 0; i--) {
+            const l = state.railCompiledLines[i];
+            const lb = l.bbox;
+            if (lb[2] < cb[0] || lb[0] > cb[2] || lb[3] < cb[1] || lb[1] > cb[3]) continue;
+            if (lb[2] < viewMinX || lb[0] > viewMaxX || lb[3] < viewMinY || lb[1] > viewMaxY) continue;
+            const isShink = l.cat === "shinkansen";
+            const px = isShink ? Math.min(4.2, 2.1 + logK * 0.55) : Math.min(2.6, 1.05 + logK * 0.36);
+            ctx.globalAlpha = isShink ? 0.92 : 0.78;
+            ctx.strokeStyle = l.col;
+            ctx.lineWidth = px / k;
+            ctx.stroke(l.path2d);
+          }
+          ctx.restore();
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // 4c. Active Group Map View (Nationwide): draw rail tracks serving the group's saved stations!
+    if (!isPrefMode && activeGroup && state.showRailsLayer && state.railLoaded && activeGroup.stationIds && activeGroup.stationIds.length) {
+      const servingLineIds = new Set();
+      for (let i = 0; i < activeGroup.stationIds.length; i++) {
+        const sIdx = findStationIndexByKey(activeGroup.stationIds[i]);
+        if (sIdx >= 0) {
+          const sObj = state.railCompiledStations[sIdx];
+          if (sObj) sObj.lines.forEach((lid) => servingLineIds.add(lid));
+        }
+      }
+      if (servingLineIds.size) {
+        ctx.save();
+        ctx.lineJoin = "bevel";
+        ctx.lineCap = "butt";
+        for (const lid of servingLineIds) {
+          const l = state.railCompiledById.get(lid);
+          if (!l) continue;
+          ctx.globalAlpha = 0.65;
+          ctx.strokeStyle = l.col;
+          ctx.lineWidth = Math.min(3.0, 1.4 + Math.log2(Math.max(1, k)) * 0.4) / k;
+          ctx.stroke(l.path2d);
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
     }
 
     // 5. Screen-space crisp labels, pins & Okinawa inset (always razor-sharp!)
@@ -1340,11 +1400,22 @@
       }
       ctx.globalAlpha = 1;
 
+      // Active Group Dual-Layer Overlay: Simultaneous Saved Attractions (📍) + Saved Stations (🚉)!
+      if (activeGroup) {
+        drawGroupMapPins(activeGroup, k, tx, ty, hover);
+      }
+
       // Okinawa cartographic inset box
       drawOkinawaInset(hover && hover.type === "inset");
     } else {
-      // Draw crisp pins & labels for municipalities with attractions
-      drawActivePins(k, tx, ty, hover);
+      // Draw district stations inside selected sub-district when Rails layer is ON
+      if (state.showRailsLayer && state.railLoaded && state.selectedMuniCode && k >= 6 && state.railStationGrid) {
+        drawDistrictStationsInRegions(k, tx, ty);
+      }
+      // Draw crisp GPS attraction pins (controlled by Spots layer toggle!)
+      if (state.showSpotsLayer) {
+        drawActivePins(k, tx, ty, hover);
+      }
     }
   }
 
@@ -1407,6 +1478,164 @@
     }
 
     ctx.restore();
+  }
+
+  function drawDistrictStationsInRegions(k, tx, ty) {
+    const m = state.muniItemByCode.get(state.selectedMuniCode);
+    if (!m || !state.railStationGrid) return;
+    const b = m.bbox;
+    const gx0 = Math.floor(b[0] / RAIL_STN_CELL);
+    const gx1 = Math.floor(b[2] / RAIL_STN_CELL);
+    const gy0 = Math.floor(b[1] / RAIL_STN_CELL);
+    const gy1 = Math.floor(b[3] / RAIL_STN_CELL);
+
+    const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
+    const fScale = getActiveFontScale();
+    const px = Math.round(9.8 * fScale * 10) / 10;
+    const occupied = new Set();
+    let count = 0;
+
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gy = gy0; gy <= gy1; gy++) {
+        const bucket = state.railStationGrid.get(`${gx},${gy}`);
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          const s = bucket[i];
+          if (s.x < b[0] || s.x > b[2] || s.y < b[1] || s.y > b[3]) continue;
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          if (!ctx.isPointInPath(m.path2d, s.x, s.y)) continue;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          const sx = s.x * k + tx;
+          const sy = s.y * k + ty;
+          if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
+          const isHub = s.lines.length >= 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, isHub ? 3.8 : 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+          ctx.lineWidth = isHub ? 1.8 : 1.4;
+          ctx.strokeStyle = "#0052a5";
+          ctx.stroke();
+
+          if (!state.interacting && count < 18 && (isHub || k >= 11)) {
+            const ox = Math.floor(sx / 68);
+            const oy = Math.floor(sy / 18);
+            const oKey = `${ox},${oy}`;
+            if (!occupied.has(oKey)) {
+              occupied.add(oKey);
+              count++;
+              ctx.font = `600 ${px}px ${mapFont}`;
+              ctx.textAlign = "left";
+              ctx.textBaseline = "middle";
+              ctx.lineWidth = 2.8;
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.94)";
+              ctx.strokeText(s.name, sx + 6, sy);
+              ctx.fillStyle = "#0052a5";
+              ctx.fillText(s.name, sx + 6, sy);
+            }
+          }
+        }
+      }
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function getGroupMapItems(group) {
+    const spots = [];
+    const stations = [];
+    if (!group) return { spots, stations };
+    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+    if (state.showSpotsLayer) {
+      for (const aid of group.attractionIds || []) {
+        const a = attById.get(aid);
+        if (!a || typeof a.lon !== "number" || typeof a.lat !== "number") continue;
+        const [x, y] = project(a.lon, a.lat);
+        spots.push({ id: a.id, att: a, x, y, label: shortenAttractionLabel(attrName(a)), fullName: attrName(a) });
+      }
+    }
+    if (state.showRailsLayer) {
+      for (const sk of group.stationIds || []) {
+        const parsed = parseStationKey(sk);
+        if (parsed.lon == null || parsed.lat == null) continue;
+        const [x, y] = project(parsed.lon, parsed.lat);
+        stations.push({ key: sk, name: parsed.name, x, y });
+      }
+    }
+    return { spots, stations };
+  }
+
+  function drawGroupMapPins(group, k, tx, ty, hover) {
+    const { spots, stations } = getGroupMapItems(group);
+    const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
+    const fScale = getActiveFontScale();
+    const lblPx = Math.round(11 * fScale * 10) / 10;
+    const occupied = new Set();
+
+    const drawLabel = (text, sx, sy, color) => {
+      const gx = Math.floor(sx / 74);
+      const gy = Math.floor(sy / 18);
+      const key = `${gx},${gy}`;
+      if (occupied.has(key)) return;
+      occupied.add(key);
+      ctx.font = `700 ${lblPx}px ${mapFont}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.strokeText(text, sx + 10, sy);
+      ctx.fillStyle = color;
+      ctx.fillText(text, sx + 10, sy);
+    };
+
+    // Draw saved stations (indigo rounded badges)
+    for (let i = 0; i < stations.length; i++) {
+      const st = stations[i];
+      const sx = st.x * k + tx;
+      const sy = st.y * k + ty;
+      if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
+      const isHov = hover && hover.type === "grpStn" && hover.code === st.key;
+      ctx.beginPath();
+      ctx.arc(sx, sy, isHov ? 11.5 : 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0, 82, 165, 0.2)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(sx, sy, isHov ? 7.8 : 6.6, 0, Math.PI * 2);
+      ctx.fillStyle = "#0052a5";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(sx - 2.2, sy - 2.2, 4.4, 4.4);
+      if (!state.interacting || isHov) drawLabel(`🚉 ${st.name}`, sx, sy, "#0052a5");
+    }
+
+    // Draw saved attractions (vermilion/group-colored GPS pins)
+    const spotCol = group.color || "#c84b31";
+    for (let i = 0; i < spots.length; i++) {
+      const sp = spots[i];
+      const sx = sp.x * k + tx;
+      const sy = sp.y * k + ty;
+      if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
+      const isHov = hover && hover.type === "grpSpot" && hover.code === sp.id;
+      ctx.beginPath();
+      ctx.arc(sx, sy, isHov ? 11.5 : 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(200, 75, 49, 0.22)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(sx, sy, isHov ? 7.8 : 6.6, 0, Math.PI * 2);
+      ctx.fillStyle = spotCol;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      if (!state.interacting || isHov) drawLabel(sp.label, sx, sy, "#1b2d42");
+    }
   }
 
   function buildVisiblePinClusters(k, tx, ty) {
@@ -1539,8 +1768,33 @@
       }
     }
 
+    // 1b. Active Group Map Pins (Spots + Stations together in nationwide view!)
+    if (!isPrefMode) {
+      const activeGroup = getActiveGroupMapFilter();
+      if (activeGroup) {
+        const hitR = isMobileViewport() ? 18 : 13;
+        const { spots, stations } = getGroupMapItems(activeGroup);
+        for (let i = spots.length - 1; i >= 0; i--) {
+          const sp = spots[i];
+          const dx = sx - (sp.x * k + tx);
+          const dy = sy - (sp.y * k + ty);
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            return { type: "grpSpot", code: sp.id, spot: sp };
+          }
+        }
+        for (let i = stations.length - 1; i >= 0; i--) {
+          const st = stations[i];
+          const dx = sx - (st.x * k + tx);
+          const dy = sy - (st.y * k + ty);
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            return { type: "grpStn", code: st.key, station: st };
+          }
+        }
+      }
+    }
+
     // 2. Active GPS attraction pins (clustered screen-space — generous hit radius!)
-    if (isPrefMode) {
+    if (isPrefMode && state.showSpotsLayer) {
       const hitR = isMobileViewport() ? 18 : 14;
       const clusters = buildVisiblePinClusters(k, tx, ty);
       for (let i = clusters.length - 1; i >= 0; i--) {
@@ -1725,6 +1979,12 @@
     el.btnToggleIslands.querySelector("span").textContent = t("map.includeIslands");
 
     // Lazy-load ONLY this prefecture's sub-administrative districts & approved community attractions in parallel (cached!)
+    // Also silently warm up railway data in background if Rails layer is ON!
+    if (state.showRailsLayer && !state.railLoaded && !state.railLoading) {
+      ensureRailwayDataLoaded({ silent: true }).then(() => {
+        if (state.appMode === "attractions" && state.mode === "prefecture") scheduleRender();
+      });
+    }
     await Promise.all([
       ensurePrefectureMunisLoaded(prefCode),
       ensurePrefectureCommunityLoaded(prefCode),
@@ -1988,6 +2248,28 @@
   }
 
   function buildTooltipHtml(hit) {
+    if (hit.type === "grpSpot" && hit.spot) {
+      const a = hit.spot.att;
+      return `
+        <div class="tt-title">📍 ${escapeHtml(attrName(a))}</div>
+        <div class="tt-sub">${escapeHtml(attrMuni(a))} · ${escapeHtml(attrCategory(a.category))}</div>
+        <div class="tt-badge">${escapeHtml(t("drawer.cardCta"))}</div>
+      `;
+    }
+    if (hit.type === "grpStn" && hit.station) {
+      return `
+        <div class="tt-title">🚉 ${escapeHtml(hit.station.name)}</div>
+        <div class="tt-badge">${escapeHtml(t("groups.jumpToRailMap"))}</div>
+      `;
+    }
+    if (hit.type === "railSpot" && hit.spot) {
+      const a = hit.spot.att;
+      return `
+        <div class="tt-title">📍 ${escapeHtml(attrName(a))}</div>
+        <div class="tt-sub">${escapeHtml(attrMuni(a))} · ${escapeHtml(attrCategory(a.category))}</div>
+        <div class="tt-badge">${escapeHtml(t("drawer.cardCta"))}</div>
+      `;
+    }
     if (hit.type === "railLine") {
       const l = state.railCompiledById.get(hit.id);
       if (!l) return "";
@@ -2053,6 +2335,21 @@
   function handleCanvasClick(hit) {
     if (!hit) return;
     hideTooltip();
+    if (hit.type === "grpSpot" && hit.spot) {
+      openAttractionDetail(hit.spot.id);
+      return;
+    }
+    if (hit.type === "grpStn" && hit.station) {
+      setAppMode("railway").then(() => {
+        const sIdx = findStationIndexByKey(hit.station.key);
+        if (sIdx >= 0) selectRailStation(sIdx, { pan: true });
+      });
+      return;
+    }
+    if (hit.type === "railSpot" && hit.spot) {
+      openAttractionDetail(hit.spot.id);
+      return;
+    }
     if (hit.type === "railOkinawa") {
       const yui = state.railCompiledLines.find((l) => l.name.includes("沖縄都市モノレール"));
       if (yui) selectRailLine(yui.id, { focus: true });
@@ -2718,17 +3015,18 @@
       return;
     }
     el.gfbDot.style.background = grp.color || "#c0392b";
-    el.gfbText.textContent = t("groups.mapFilterBanner", {
-      name: grp.name,
-      n: grp.attractionIds.length,
-    });
+    el.gfbText.textContent = `${grp.name}（${formatGroupSummaryCount(grp)}）`;
     el.groupFilterBanner.classList.remove("hidden");
   }
 
-  function setGroupMapFilter(groupId) {
+  async function setGroupMapFilter(groupId) {
     state.activeGroupMapFilterId = groupId || null;
     updateGroupFilterBanner();
     if (groupId) {
+      const grp = getActiveGroupMapFilter();
+      if (state.appMode === "railway") {
+        await setAppMode("attractions");
+      }
       if (state.mode === "prefecture") {
         state.mode = "groups";
         state.selectedPrefCode = null;
@@ -2736,7 +3034,32 @@
         el.btnBackJapan.classList.add("hidden");
         el.btnToggleIslands.classList.add("hidden");
       }
-      resetToJapanCamera(320);
+      if (grp && grp.stationIds && grp.stationIds.length && state.showRailsLayer && !state.railLoaded) {
+        ensureRailwayDataLoaded({ silent: true }).then(() => scheduleRender());
+      }
+      // Fit camera smoothly to encompass BOTH saved attractions AND saved stations in this group!
+      if (grp) {
+        const { spots, stations } = getGroupMapItems(grp);
+        const pts = [
+          ...spots.map((s) => [s.x, s.y]),
+          ...stations.map((s) => [s.x, s.y]),
+        ];
+        if (pts.length >= 2) {
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (const [px, py] of pts) {
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+          }
+          zoomToBbox([minX - 10, minY - 10, maxX + 10, maxY + 10], { drawerOpen: true, padding: 56, duration: 360 });
+        } else if (pts.length === 1) {
+          const [px, py] = pts[0];
+          zoomToBbox([px - 24, py - 24, px + 24, py + 24], { drawerOpen: true, padding: 56, duration: 360 });
+        } else {
+          resetToJapanCamera(320);
+        }
+      }
     }
     if (state.mode === "groups") renderGroupsDrawer();
     scheduleRender();
@@ -2950,7 +3273,7 @@
         <div class="group-detail-bar">
           <button type="button" class="small-action-btn" id="btn-group-back">← ${escapeHtml(t("groups.backToList"))}</button>
           <div class="group-detail-actions">
-            ${items.length ? `
+            ${(items.length || stnKeys.length) ? `
               <button type="button" class="group-icon-btn" id="btn-group-map-filter">
                 ${escapeHtml(isFiltering ? t("groups.clearMapFilter") : t("groups.showOnMap"))}
               </button>
@@ -3687,30 +4010,41 @@
     });
   }
 
-  async function ensureRailwayDataLoaded() {
-    if (state.railLoaded || state.railLoading) return;
+  let railLoadPromise = null;
+  async function ensureRailwayDataLoaded(opts = { silent: false }) {
+    if (state.railLoaded) return;
+    if (railLoadPromise) return railLoadPromise;
     state.railLoading = true;
-    el.loading.classList.remove("hidden", "done");
-    const pEl = el.loading.querySelector("p");
-    if (pEl) pEl.textContent = t("rail.loading");
-    try {
-      const [linesPayload, stationsArr] = await Promise.all([
-        fetch("./data/rail_lines.json?v=1797610937").then((r) => r.json()),
-        fetch("./data/rail_stations.json?v=1797610937").then((r) => r.json()),
-      ]);
-      state.rawRailMeta = linesPayload.meta || null;
-      state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
-      state.rawRailStations = Array.isArray(stationsArr) ? stationsArr : [];
-      compileAllRailways();
-      buildRailGraph();
-      state.railLoaded = true;
-    } catch (err) {
-      console.error("Failed to load railway data:", err);
-    } finally {
-      state.railLoading = false;
-      el.loading.classList.add("done");
-      setTimeout(() => el.loading.classList.add("hidden"), 180);
+    const silent = Boolean(opts && opts.silent);
+    if (!silent) {
+      el.loading.classList.remove("hidden", "done");
+      const pEl = el.loading.querySelector("p");
+      if (pEl) pEl.textContent = t("rail.loading");
     }
+    railLoadPromise = (async () => {
+      try {
+        const [linesPayload, stationsArr] = await Promise.all([
+          fetch("./data/rail_lines.json?v=1797667948").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797667948").then((r) => r.json()),
+        ]);
+        state.rawRailMeta = linesPayload.meta || null;
+        state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
+        state.rawRailStations = Array.isArray(stationsArr) ? stationsArr : [];
+        compileAllRailways();
+        buildRailGraph();
+        state.railLoaded = true;
+      } catch (err) {
+        console.error("Failed to load railway data:", err);
+      } finally {
+        state.railLoading = false;
+        railLoadPromise = null;
+        if (!silent) {
+          el.loading.classList.add("done");
+          setTimeout(() => el.loading.classList.add("hidden"), 180);
+        }
+      }
+    })();
+    return railLoadPromise;
   }
 
   function compileAllRailways() {
@@ -4270,16 +4604,16 @@
       ctx.stroke(item.path2d);
     }
 
-    // 4. 60fps rendering of operating railways:
-    //    - Nationwide (k < 2.2): ~30 batched strokes
-    //    - Zoomed in (k >= 2.2): per-line FRUSTUM CULLED (skips ~92% off-screen vertices!)
+    // 4. 60fps rendering of operating railways (respects Rails layer toggle!)
     const activeRoute = state.routeVariants[state.routeActiveVariant] || null;
     const hasLineSel = state.selectedRailLineId != null || !!activeRoute;
     const activeCat = state.activeRailCat;
     const extraFilters = hasExtraRailFilters();
     const logK = Math.log2(Math.max(1, k));
 
-    if (k < 2.2 && !extraFilters) {
+    if (!state.showRailsLayer) {
+      // User toggled Rails layer OFF — skip background tracks cleanly!
+    } else if (k < 2.2 && !extraFilters) {
       for (let i = 0; i < state.railBatches.length; i++) {
         const b = state.railBatches[i];
         const isCatMatch = activeCat === "all" || b.cat === activeCat;
@@ -4347,7 +4681,7 @@
     ctx.lineCap = "round";
 
     // 5. Hovered rail line highlight
-    if (hover && hover.type === "railLine" && hover.id !== state.selectedRailLineId) {
+    if (state.showRailsLayer && hover && hover.type === "railLine" && hover.id !== state.selectedRailLineId) {
       const hl = state.railCompiledById.get(hover.id);
       if (hl) {
         ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
@@ -4360,7 +4694,7 @@
     }
 
     // 6. Selected rail line luminous highlight (or Active Planned Route!)
-    const selLine = state.selectedRailLineId != null ? state.railCompiledById.get(state.selectedRailLineId) : null;
+    const selLine = state.showRailsLayer && state.selectedRailLineId != null ? state.railCompiledById.get(state.selectedRailLineId) : null;
     if (selLine && !activeRoute) {
       ctx.strokeStyle = "rgba(255, 255, 255, 0.98)";
       ctx.lineWidth = 7.4 / k;
@@ -4378,7 +4712,7 @@
       }
     }
 
-    if (activeRoute) {
+    if (state.showRailsLayer && activeRoute) {
       for (let i = 0; i < activeRoute.legs.length; i++) {
         const lg = activeRoute.legs[i];
         const p2d = activeRoute.legPaths[i];
@@ -4467,7 +4801,7 @@
     };
 
     // Spatial-grid viewport station rendering (ONLY visits visible grid cells!)
-    if (k >= 5.0 && state.railStationGrid) {
+    if (state.showRailsLayer && k >= 5.0 && state.railStationGrid) {
       const showAllStns = k >= 10.5;
       const gx0 = Math.floor(viewMinX / RAIL_STN_CELL);
       const gx1 = Math.floor(viewMaxX / RAIL_STN_CELL);
@@ -4534,7 +4868,7 @@
     }
 
     // Draw Planned Route station dots & bold Origin / Transfer / Destination badges!
-    if (activeRoute) {
+    if (state.showRailsLayer && activeRoute) {
       // Intermediate dots first
       for (let i = 0; i < activeRoute.legs.length; i++) {
         const lg = activeRoute.legs[i];
@@ -4624,7 +4958,7 @@
     }
 
     // Selected station highlight ring (even if no line selected)
-    if (state.selectedRailStationIdx != null && !activeRoute) {
+    if (state.showRailsLayer && state.selectedRailStationIdx != null && !activeRoute) {
       const s = state.railCompiledStations[state.selectedRailStationIdx];
       if (s) {
         const sx = s.x * k + tx;
@@ -4644,9 +4978,112 @@
       }
     }
 
+    // Contextual Nearby Attractions GPS Pins in Railway Mode (when Line / Operator / Station / Route is selected!)
+    if (state.showSpotsLayer) {
+      drawRailwayNearbySpots(k, tx, ty, hover);
+    }
+
     // Okinawa Inset Box in nationwide zoom
     if (k < 2.2) {
       drawOkinawaInset(hover && hover.type === "railOkinawa", true);
+    }
+  }
+
+  function getContextualRailwaySpots() {
+    const activeRoute = state.routeVariants[state.routeActiveVariant] || null;
+    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+    const picked = new Map();
+
+    const addById = (aid) => {
+      if (picked.has(aid)) return;
+      const a = attById.get(aid);
+      if (!a || typeof a.lon !== "number" || typeof a.lat !== "number") return;
+      const [x, y] = project(a.lon, a.lat);
+      picked.set(aid, { id: a.id, att: a, x, y, label: shortenAttractionLabel(attrName(a)) });
+    };
+
+    if (activeRoute) {
+      for (const lg of activeRoute.legs) {
+        if (lg.type !== "rail") continue;
+        const l = state.railCompiledById.get(lg.lineId);
+        if (l && l.nearAtts) l.nearAtts.forEach(addById);
+      }
+    } else if (state.selectedRailStationIdx != null) {
+      const rawStn = state.rawRailStations[state.selectedRailStationIdx];
+      if (rawStn) {
+        const sLon = rawStn[1], sLat = rawStn[2];
+        const all = allAttractions();
+        for (let i = 0; i < all.length; i++) {
+          const a = all[i];
+          if (typeof a.lat !== "number" || typeof a.lon !== "number") continue;
+          if (Math.abs(a.lat - sLat) > 0.05 || Math.abs(a.lon - sLon) > 0.06) continue;
+          if (haversineKm(sLon, sLat, a.lon, a.lat) <= 4.0) addById(a.id);
+        }
+      }
+    } else if (state.selectedRailLineId != null) {
+      const l = state.railCompiledById.get(state.selectedRailLineId);
+      if (l && l.nearAtts) l.nearAtts.forEach(addById);
+    } else if (state.railOpFilter !== "all") {
+      for (let i = 0; i < state.railCompiledLines.length; i++) {
+        const l = state.railCompiledLines[i];
+        if (l.op === state.railOpFilter && l.nearAtts) {
+          l.nearAtts.forEach(addById);
+        }
+      }
+    }
+
+    return Array.from(picked.values());
+  }
+
+  function drawRailwayNearbySpots(k, tx, ty, hover) {
+    const spots = getContextualRailwaySpots();
+    if (!spots.length) return;
+    const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
+    const fScale = getActiveFontScale();
+    const lblPx = Math.round(10.8 * fScale * 10) / 10;
+    const occupied = new Set();
+
+    for (let i = 0; i < spots.length; i++) {
+      const sp = spots[i];
+      const sx = sp.x * k + tx;
+      const sy = sp.y * k + ty;
+      if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
+      const isHov = hover && hover.type === "railSpot" && hover.code === sp.id;
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, isHov ? 12 : 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(200, 75, 49, 0.22)";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, isHov ? 7.6 : 6.2, 0, Math.PI * 2);
+      ctx.fillStyle = isHov ? "#ad3a23" : "#c84b31";
+      ctx.fill();
+      ctx.lineWidth = 1.9;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.1, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+
+      if (!state.interacting || isHov) {
+        const gx = Math.floor(sx / 74);
+        const gy = Math.floor((sy + 15) / 18);
+        const key = `${gx},${gy}`;
+        if (isHov || !occupied.has(key)) {
+          occupied.add(key);
+          ctx.font = `700 ${lblPx}px ${mapFont}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineWidth = 3.2;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+          ctx.strokeText(sp.label, sx, sy + 15.5);
+          ctx.fillStyle = "#a93226";
+          ctx.fillText(sp.label, sx, sy + 15.5);
+        }
+      }
     }
   }
 
@@ -4673,6 +5110,22 @@
         return { type: "railOkinawa", code: "47" };
       }
     }
+
+    // 1b. Contextual Nearby Attractions GPS Pins in Railway Mode (clickable to open Detail Page!)
+    if (state.showSpotsLayer) {
+      const spots = getContextualRailwaySpots();
+      const spotHitR = isMobileViewport() ? 18 : 13;
+      for (let i = spots.length - 1; i >= 0; i--) {
+        const sp = spots[i];
+        const dx = sx - (sp.x * k + tx);
+        const dy = sy - (sp.y * k + ty);
+        if (dx * dx + dy * dy <= spotHitR * spotHitR) {
+          return { type: "railSpot", code: sp.id, spot: sp };
+        }
+      }
+    }
+
+    if (!state.showRailsLayer) return null;
 
     const mx = (sx - tx) / k;
     const my = (sy - ty) / k;
@@ -5834,6 +6287,25 @@
       focusPrefectureCamera(state.selectedPrefCode);
     });
 
+    if (el.btnLayerSpots) {
+      el.btnLayerSpots.addEventListener("click", () => {
+        state.showSpotsLayer = !state.showSpotsLayer;
+        el.btnLayerSpots.classList.toggle("active", state.showSpotsLayer);
+        scheduleRender();
+      });
+    }
+    if (el.btnLayerRails) {
+      el.btnLayerRails.addEventListener("click", () => {
+        state.showRailsLayer = !state.showRailsLayer;
+        el.btnLayerRails.classList.toggle("active", state.showRailsLayer);
+        if (state.showRailsLayer && !state.railLoaded && !state.railLoading) {
+          ensureRailwayDataLoaded({ silent: true }).then(() => scheduleRender());
+        } else {
+          scheduleRender();
+        }
+      });
+    }
+
     el.btnZoomIn.addEventListener("click", () => {
       const insets = getViewportInsets(!el.drawer.classList.contains("closed"));
       zoomAroundPoint(1.45, (stageWidth - insets.right) / 2, insets.top + (stageHeight - insets.top - insets.bottom) / 2, true);
@@ -6324,8 +6796,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797610937").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797610937").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797667948").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797667948").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

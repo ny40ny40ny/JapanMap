@@ -259,6 +259,12 @@
         railway: "鐵路模式",
         railwayShort: "鐵路",
       },
+      layers: {
+        spots: "景點",
+        rails: "鐵路",
+        toggleSpotsTitle: "顯示／隱藏地圖景點圖釘",
+        toggleRailsTitle: "顯示／隱藏地圖鐵道路線",
+      },
       rail: {
         loading: "正在載入全日本 607 條營運軌道與 9,048 座車站資料…",
         searchPlaceholder: "搜尋日本任一營運路線或車站（如：東海道新幹線、山手線、ゆいレール、新宿）...",
@@ -663,6 +669,12 @@
         attractionsShort: "Area",
         railway: "Railways",
         railwayShort: "Rail",
+      },
+      layers: {
+        spots: "Spots",
+        rails: "Rail",
+        toggleSpotsTitle: "Show / hide attraction pins on map",
+        toggleRailsTitle: "Show / hide railway lines on map",
       },
       rail: {
         loading: "Loading all 607 operating railways & 9,048 stations across Japan…",
@@ -1069,6 +1081,12 @@
         railway: "鉄道モード",
         railwayShort: "鉄道",
       },
+      layers: {
+        spots: "スポット",
+        rails: "鉄道",
+        toggleSpotsTitle: "地図上のスポット表示を切替",
+        toggleRailsTitle: "地図上の鉄道路線表示を切替",
+      },
       rail: {
         loading: "全国 607 路線・9,048 駅の運行鉄道データを読み込み中…",
         searchPlaceholder: "全国の鉄道路線・駅名を検索（例：東海道新幹線、山手線、ゆいレール、新宿）...",
@@ -1296,7 +1314,7 @@
     if (packs[code]) return packs[code];
     if (inflightLoads[code]) return inflightLoads[code];
 
-    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797610937`;
+    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797667948`;
     inflightLoads[code] = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);

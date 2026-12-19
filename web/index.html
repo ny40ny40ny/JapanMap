@@ -18,7 +18,7 @@
         </div>
       </div>
 
-      <!-- Parallel Mode Switcher: Attractions Mode <-> Railway Mode -->
+      <!-- Parallel Mode Switcher: Regions Mode <-> Railway Mode -->
       <div class="mode-switcher" id="mode-switcher" role="tablist" aria-label="Mode Switcher">
         <button type="button" class="mode-tab active" data-app-mode="attractions" role="tab" aria-selected="true">
           <span class="mode-tab-icon" aria-hidden="true">🗾</span>
@@ -236,6 +236,16 @@
         <button class="ctrl-btn hidden" id="btn-toggle-islands" title="切換本島聚焦 / 含離島全景" data-i18n-title="map.toggleIslandsTitle">
           <span data-i18n="map.includeIslands">含離島全景</span>
         </button>
+        <div class="layer-toggle-group" id="layer-toggle-group" role="group" aria-label="Map Layers">
+          <button type="button" class="layer-pill active" id="btn-layer-spots" data-layer="spots" title="顯示／隱藏景點圖釘" data-i18n-title="layers.toggleSpotsTitle">
+            <span>📍</span>
+            <span data-i18n="layers.spots">景點</span>
+          </button>
+          <button type="button" class="layer-pill active" id="btn-layer-rails" data-layer="rails" title="顯示／隱藏鐵道路線" data-i18n-title="layers.toggleRailsTitle">
+            <span>🚅</span>
+            <span data-i18n="layers.rails">鐵路</span>
+          </button>
+        </div>
         <div class="zoom-group">
           <button class="icon-ctrl" id="btn-zoom-in" title="放大" data-i18n-title="map.zoomIn">＋</button>
           <button class="icon-ctrl" id="btn-zoom-out" title="縮小" data-i18n-title="map.zoomOut">－</button>

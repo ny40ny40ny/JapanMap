@@ -1916,17 +1916,24 @@ button, input, textarea, select {
     font-size: 11.5px;
   }
 
-  /* Floating Map Controls stay clear of the Bottom Sheet! */
+  /* Floating Map Controls stay clear of the Bottom Sheet and wrap cleanly on 364px phones */
   .map-controls {
     left: 8px;
     right: 8px;
     bottom: calc(12px + env(safe-area-inset-bottom));
-    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    row-gap: 6px;
+    justify-content: flex-start;
+    align-items: flex-end;
     pointer-events: none;
     transition: bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
   }
   .map-controls > * {
     pointer-events: auto;
+  }
+  .zoom-group {
+    margin-left: auto;
   }
   .app-shell.mobile-sheet-open .map-controls {
     bottom: calc(56dvh + 8px);
@@ -1939,15 +1946,15 @@ button, input, textarea, select {
     bottom: calc(56px + env(safe-area-inset-bottom) + 8px);
   }
   .ctrl-btn {
-    height: 34px;
-    padding: 0 10px;
-    font-size: 12px;
+    height: 32px;
+    padding: 0 9px;
+    font-size: 11.5px;
     border-radius: 10px;
   }
   .icon-ctrl {
-    width: 32px;
-    height: 34px;
-    font-size: 15px;
+    width: 30px;
+    height: 32px;
+    font-size: 14px;
   }
 
   /* Hide desktop hint pill on mobile to maximize map canvas */
@@ -2996,6 +3003,47 @@ button, input, textarea, select {
   box-shadow: 0 2px 6px rgba(24, 42, 66, 0.12);
 }
 .mode-tab[data-app-mode="railway"].active {
+  color: #0052a5;
+}
+
+/* Map Layer Visibility Toggle Pills (Spots / Railways) */
+.layer-toggle-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 3px;
+  border-radius: 12px;
+  background: rgba(250, 248, 243, 0.96);
+  border: 1px solid rgba(27, 45, 66, 0.14);
+  box-shadow: var(--shadow-sm);
+}
+.layer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  opacity: 0.62;
+  transition: background 0.14s, color 0.14s, opacity 0.14s;
+}
+.layer-pill:hover {
+  opacity: 0.9;
+}
+.layer-pill.active {
+  opacity: 1;
+  background: #fff;
+  color: var(--vermilion);
+  box-shadow: 0 1px 4px rgba(24, 42, 66, 0.12);
+}
+.layer-pill[data-layer="rails"].active {
   color: #0052a5;
 }
 .mode-tab-short {
@@ -4171,7 +4219,7 @@ button, input, textarea, select {
   .mode-tab-short {
     display: inline;
   }
-  /* Region & Rail filter bars sit right beside the Mode Switcher on the exact same row (top: 60px)! */
+  /* Region & Rail filter bars sit right beside the 2-tab Mode Switcher on the exact same row (top: 60px)! */
   .region-bar,
   .rail-filter-bar {
     top: 60px;
@@ -4183,6 +4231,15 @@ button, input, textarea, select {
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+  }
+  .layer-toggle-group {
+    padding: 2px;
+    border-radius: 10px;
+  }
+  .layer-pill {
+    height: 26px;
+    padding: 0 7px;
+    font-size: 11px;
   }
   .rail-filter-bar::-webkit-scrollbar {
     display: none;
