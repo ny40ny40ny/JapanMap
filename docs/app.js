@@ -1518,7 +1518,8 @@
           ctx.strokeStyle = "#0052a5";
           ctx.stroke();
 
-          if (!state.interacting && count < 18 && (isHub || k >= 11)) {
+          const maxLabels = k >= 35 ? 40 : 18;
+          if (!state.interacting && count < maxLabels && (isHub || k >= 11)) {
             const ox = Math.floor(sx / 68);
             const oy = Math.floor(sy / 18);
             const oKey = `${ox},${oy}`;
@@ -1903,7 +1904,7 @@
     const insets = getViewportInsets(drawerOpen);
     const availW = Math.max(200, stageWidth - insets.right - pad * 2);
     const availH = Math.max(160, stageHeight - insets.top - insets.bottom - pad * 2);
-    const scale = Math.max(0.9, Math.min(55, 0.88 / Math.max(dx / availW, dy / availH)));
+    const scale = Math.max(0.9, Math.min(260, 0.88 / Math.max(dx / availW, dy / availH)));
 
     const centerX = (stageWidth - insets.right) / 2;
     const centerY = insets.top + (stageHeight - insets.top - insets.bottom) / 2;
@@ -1912,7 +1913,7 @@
   }
 
   function zoomAroundPoint(factor, sx, sy, animated = false) {
-    const nextK = Math.max(0.85, Math.min(65, state.cam.k * factor));
+    const nextK = Math.max(0.85, Math.min(600, state.cam.k * factor));
     const ratio = nextK / state.cam.k;
     const nextTx = sx - (sx - state.cam.tx) * ratio;
     const nextTy = sy - (sy - state.cam.ty) * ratio;
@@ -2036,8 +2037,8 @@
         const insets = getViewportInsets(true);
         const availW = Math.max(200, stageWidth - insets.right - 64);
         const availH = Math.max(160, stageHeight - insets.top - insets.bottom - 40);
-        const fitK = 0.42 / Math.max(dx / availW, dy / availH);
-        const targetK = Math.max(state.cam.k, Math.min(fitK, state.cam.k * 1.6, 48));
+        const fitK = 0.62 / Math.max(dx / availW, dy / availH);
+        const targetK = Math.max(state.cam.k, Math.min(fitK, 220));
         const centerX = (stageWidth - insets.right) / 2;
         const centerY = insets.top + (stageHeight - insets.top - insets.bottom) / 2;
         animateCameraTo(targetK, centerX - targetK * cx, centerY - targetK * cy, 300);
@@ -4024,8 +4025,8 @@
     railLoadPromise = (async () => {
       try {
         const [linesPayload, stationsArr] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1797667948").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1797667948").then((r) => r.json()),
+          fetch("./data/rail_lines.json?v=1797668927").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797668927").then((r) => r.json()),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -6796,8 +6797,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797667948").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797667948").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797668927").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797668927").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 
