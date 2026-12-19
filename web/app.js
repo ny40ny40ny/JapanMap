@@ -1258,6 +1258,19 @@
             ctx.lineWidth = px / k;
             ctx.stroke(l.path2d);
           }
+          // Glow-highlight hovered railway track inside the district for instant cross-mode feedback!
+          if (hover && hover.type === "regionRailLine") {
+            const hl = state.railCompiledById.get(hover.id);
+            if (hl) {
+              ctx.globalAlpha = 1;
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+              ctx.lineWidth = 6.0 / k;
+              ctx.stroke(hl.path2d);
+              ctx.strokeStyle = hl.col;
+              ctx.lineWidth = 3.4 / k;
+              ctx.stroke(hl.path2d);
+            }
+          }
           ctx.restore();
           ctx.globalAlpha = 1;
         }
@@ -1398,30 +1411,31 @@
           const sy = s.y * k + ty;
           if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
           const isHub = s.lines.length >= 2;
+          const isHovStn = state.hoverTarget && state.hoverTarget.type === "regionRailStation" && state.hoverTarget.idx === s.idx;
           ctx.beginPath();
-          ctx.arc(sx, sy, isHub ? 3.8 : 2.8, 0, Math.PI * 2);
-          ctx.fillStyle = "#ffffff";
+          ctx.arc(sx, sy, isHovStn ? 5.8 : (isHub ? 3.8 : 2.8), 0, Math.PI * 2);
+          ctx.fillStyle = isHovStn ? "#0052a5" : "#ffffff";
           ctx.fill();
-          ctx.lineWidth = isHub ? 1.8 : 1.4;
-          ctx.strokeStyle = "#0052a5";
+          ctx.lineWidth = isHovStn ? 2.2 : (isHub ? 1.8 : 1.4);
+          ctx.strokeStyle = isHovStn ? "#ffffff" : "#0052a5";
           ctx.stroke();
 
           const maxLabels = k >= 35 ? 40 : 18;
-          if (!state.interacting && count < maxLabels && (isHub || k >= 11)) {
+          if (isHovStn || (!state.interacting && count < maxLabels && (isHub || k >= 11))) {
             const ox = Math.floor(sx / 68);
             const oy = Math.floor(sy / 18);
             const oKey = `${ox},${oy}`;
-            if (!occupied.has(oKey)) {
+            if (isHovStn || !occupied.has(oKey)) {
               occupied.add(oKey);
               count++;
-              ctx.font = `600 ${px}px ${mapFont}`;
+              ctx.font = `${isHovStn ? 700 : 600} ${px}px ${mapFont}`;
               ctx.textAlign = "left";
               ctx.textBaseline = "middle";
               ctx.lineWidth = 2.8;
-              ctx.strokeStyle = "rgba(255, 255, 255, 0.94)";
-              ctx.strokeText(s.name, sx + 6, sy);
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+              ctx.strokeText(s.name, sx + (isHovStn ? 8 : 6), sy);
               ctx.fillStyle = "#0052a5";
-              ctx.fillText(s.name, sx + 6, sy);
+              ctx.fillText(s.name, sx + (isHovStn ? 8 : 6), sy);
             }
           }
         }
@@ -1911,10 +1925,79 @@
       }
     }
 
-    // 3. Map-space polygon hit-test (with identity transform so DPR never skews isPointInPath)
+    // 3. Map-space hit-testing (with identity transform so DPR never skews isPointInPath)
     const mx = (sx - tx) / k;
     const my = (sy - ty) / k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // 2b. District-Scoped Stations & Railway Lines in Regions Mode (click to jump straight to Railway Mode!)
+    if (isPrefMode && state.showRailsLayer && state.railLoaded) {
+      const selMuni = state.selectedMuniCode ? state.muniItemByCode.get(state.selectedMuniCode) : null;
+      const selPref = state.prefItemByCode.get(state.selectedPrefCode);
+      const clipTarget = (selMuni && selMuni.prefCode === state.selectedPrefCode) ? selMuni : selPref;
+
+      if (clipTarget && pointInBbox(mx, my, clipTarget.bbox) && ctx.isPointInPath(clipTarget.path2d, mx, my)) {
+        // Check visible district stations first (when zoomed into a sub-district at k >= 6)
+        if (selMuni && selMuni.prefCode === state.selectedPrefCode && k >= 6 && state.railStationGrid) {
+          const stnHitR = (isMobileViewport() ? 14 : 10) / k;
+          const stnHitRSq = stnHitR * stnHitR;
+          const cgx = Math.floor(mx / RAIL_STN_CELL);
+          const cgy = Math.floor(my / RAIL_STN_CELL);
+          const rCells = Math.ceil(stnHitR / RAIL_STN_CELL);
+          let bestIdx = -1, bestD = stnHitRSq;
+          for (let dx = -rCells; dx <= rCells; dx++) {
+            for (let dy = -rCells; dy <= rCells; dy++) {
+              const bucket = state.railStationGrid.get(`${cgx + dx},${cgy + dy}`);
+              if (!bucket) continue;
+              for (let i = 0; i < bucket.length; i++) {
+                const s = bucket[i];
+                const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
+                if (d < bestD && pointInBbox(s.x, s.y, selMuni.bbox) && ctx.isPointInPath(selMuni.path2d, s.x, s.y)) {
+                  bestD = d;
+                  bestIdx = s.idx;
+                }
+              }
+            }
+          }
+          if (bestIdx !== -1) {
+            return { type: "regionRailStation", idx: bestIdx, code: `rs-${bestIdx}` };
+          }
+        }
+
+        // Check district-clipped railway tracks via O(1) spatial grid
+        const tol = (isMobileViewport() ? 10 : 6.5) / k;
+        const tolSq = tol * tol;
+        const candidates = state.railLineGrid
+          ? state.railLineGrid.get(`${Math.floor(mx / RAIL_LINE_CELL)},${Math.floor(my / RAIL_LINE_CELL)}`) || []
+          : [];
+        let bestLine = null;
+        let bestScore = Infinity;
+        for (let i = 0; i < candidates.length; i++) {
+          const l = candidates[i];
+          const b = l.bbox;
+          if (mx < b[0] - tol || mx > b[2] + tol || my < b[1] - tol || my > b[3] + tol) continue;
+          let minD = tolSq;
+          for (let sIdx = 0; sIdx < l.projSegs.length; sIdx++) {
+            const pts = l.projSegs[sIdx];
+            for (let j = 0; j < pts.length - 2; j += 2) {
+              const d = distToSegmentSq(mx, my, pts[j], pts[j + 1], pts[j + 2], pts[j + 3]);
+              if (d < minD) minD = d;
+            }
+          }
+          if (minD < tolSq) {
+            const prioBoost = (RAIL_CAT_PRIORITY[l.cat] || 0) * (tolSq * 0.06);
+            const score = minD - prioBoost;
+            if (score < bestScore) {
+              bestScore = score;
+              bestLine = l;
+            }
+          }
+        }
+        if (bestLine) {
+          return { type: "regionRailLine", id: bestLine.id, code: `rl-${bestLine.id}` };
+        }
+      }
+    }
 
     if (isPrefMode) {
       const munis = state.muniItemsByPref.get(state.selectedPrefCode) || [];
@@ -2374,6 +2457,34 @@
         <div class="tt-badge">${escapeHtml(t("drawer.cardCta"))}</div>
       `;
     }
+    if (hit.type === "regionRailLine") {
+      const l = state.railCompiledById.get(hit.id);
+      if (!l) return "";
+      return `
+        <div class="tt-title"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${escapeHtml(l.col)};margin-right:6px"></span>${escapeHtml(l.name)}</div>
+        <div class="tt-sub">${escapeHtml(l.op)} · ${escapeHtml(railCatLabel(l.cat))}</div>
+        <div class="tt-badge">${escapeHtml(t("map.tooltipSwitchToRail"))}</div>
+      `;
+    }
+    if (hit.type === "regionRailStation") {
+      const s = state.railCompiledStations[hit.idx];
+      if (!s) return "";
+      return `
+        <div class="tt-title">🚉 ${escapeHtml(s.name)}</div>
+        <div class="tt-badge">${escapeHtml(t("map.tooltipSwitchToRailStn"))}</div>
+      `;
+    }
+    if (hit.type === "railPref") {
+      const p = state.prefByCode.get(hit.code);
+      if (!p) return "";
+      const cnt = getAttractionsByPref(p.code).length;
+      const pTitle = prefName(p);
+      const subJa = p.nameJa && p.nameJa !== pTitle ? ` <span class="tt-ja">${escapeHtml(p.nameJa)}</span>` : "";
+      return `
+        <div class="tt-title">🗾 ${escapeHtml(pTitle)}${subJa}</div>
+        <div class="tt-badge">${escapeHtml(t("rail.tooltipSwitchToRegion", { n: cnt }))}</div>
+      `;
+    }
     if (hit.type === "railLine") {
       const l = state.railCompiledById.get(hit.id);
       if (!l) return "";
@@ -2466,6 +2577,35 @@
     if (hit.type === "grpOkinawa") {
       const oki = state.prefItemByCode.get("47");
       if (oki) zoomToBbox(oki.mainBbox, { drawerOpen: !el.drawer.classList.contains("closed"), padding: 48, duration: 360 });
+      return;
+    }
+    if (hit.type === "regionRailLine") {
+      setAppMode("railway").then(() => selectRailLine(hit.id, { focus: true }));
+      return;
+    }
+    if (hit.type === "regionRailStation") {
+      setAppMode("railway").then(() => selectRailStation(hit.idx, { pan: true }));
+      return;
+    }
+    if (hit.type === "railPref") {
+      const prefCode = hit.code;
+      const clickMx = hit.mx;
+      const clickMy = hit.my;
+      const deepZoom = state.cam.k >= 10;
+      setAppMode("attractions").then(async () => {
+        await selectPrefecture(prefCode);
+        if (deepZoom && typeof clickMx === "number" && typeof clickMy === "number" && state.selectedPrefCode === prefCode) {
+          const munis = state.muniItemsByPref.get(prefCode) || [];
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          for (let i = munis.length - 1; i >= 0; i--) {
+            const m = munis[i];
+            if (pointInBbox(clickMx, clickMy, m.bbox) && ctx.isPointInPath(m.path2d, clickMx, clickMy)) {
+              selectMunicipality(m.muniCode, { panToMuni: true });
+              break;
+            }
+          }
+        }
+      });
       return;
     }
     if (hit.type === "railLine") {
@@ -4804,14 +4944,16 @@
     const viewMaxX = (stageWidth - tx) / k;
     const viewMaxY = (stageHeight - ty) / k;
 
-    // 3. Soft cartographic land silhouette (frustum-culled!)
-    ctx.fillStyle = "#f5f2eb";
-    ctx.strokeStyle = "#d9d4c7";
-    ctx.lineWidth = 0.85 / k;
+    // 3. Soft cartographic land silhouette (frustum-culled + subtle hover tint when pointing at a prefecture!)
+    const hoverRailPrefCode = hover && hover.type === "railPref" ? hover.code : null;
     for (let i = 0; i < state.prefItems.length; i++) {
       const item = state.prefItems[i];
       const b = item.bbox;
       if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
+      const isHovPref = item.code === hoverRailPrefCode;
+      ctx.fillStyle = isHovPref ? "#efe7d6" : "#f5f2eb";
+      ctx.strokeStyle = isHovPref ? "rgba(200, 75, 49, 0.58)" : "#d9d4c7";
+      ctx.lineWidth = (isHovPref ? 1.4 : 0.85) / k;
       ctx.fill(item.path2d);
       ctx.stroke(item.path2d);
     }
@@ -5337,85 +5479,98 @@
       }
     }
 
-    if (!state.showRailsLayer) return null;
-
     const mx = (sx - tx) / k;
     const my = (sy - ty) / k;
 
-    // 2. Check stations on selected line first, then visible hubs/stations when zoomed in
-    const stnHitR = (isMobileViewport() ? 16 : 12) / k;
-    const stnHitRSq = stnHitR * stnHitR;
+    if (state.showRailsLayer) {
+      // 2. Check stations on selected line first, then visible hubs/stations when zoomed in
+      const stnHitR = (isMobileViewport() ? 16 : 12) / k;
+      const stnHitRSq = stnHitR * stnHitR;
 
-    if (state.selectedRailLineId != null) {
-      const selLine = state.railCompiledById.get(state.selectedRailLineId);
-      if (selLine) {
-        let bestIdx = -1, bestD = stnHitRSq;
-        for (let i = 0; i < selLine.stns.length; i++) {
-          const s = state.railCompiledStations[selLine.stns[i]];
-          if (!s) continue;
-          const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
-          if (d < bestD) { bestD = d; bestIdx = s.idx; }
-        }
-        if (bestIdx !== -1) return { type: "railStation", idx: bestIdx, code: `s-${bestIdx}` };
-      }
-    }
-
-    if (k >= 5.0 && state.railStationGrid) {
-      const showAllStns = k >= 10.5;
-      const cgx = Math.floor(mx / RAIL_STN_CELL);
-      const cgy = Math.floor(my / RAIL_STN_CELL);
-      const rCells = Math.ceil(stnHitR / RAIL_STN_CELL);
-      let bestIdx = -1, bestD = stnHitRSq;
-      for (let dx = -rCells; dx <= rCells; dx++) {
-        for (let dy = -rCells; dy <= rCells; dy++) {
-          const bucket = state.railStationGrid.get(`${cgx + dx},${cgy + dy}`);
-          if (!bucket) continue;
-          for (let i = 0; i < bucket.length; i++) {
-            const s = bucket[i];
-            if (!showAllStns && s.lines.length < 2) continue;
+      if (state.selectedRailLineId != null) {
+        const selLine = state.railCompiledById.get(state.selectedRailLineId);
+        if (selLine) {
+          let bestIdx = -1, bestD = stnHitRSq;
+          for (let i = 0; i < selLine.stns.length; i++) {
+            const s = state.railCompiledStations[selLine.stns[i]];
+            if (!s) continue;
             const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
             if (d < bestD) { bestD = d; bestIdx = s.idx; }
           }
+          if (bestIdx !== -1) return { type: "railStation", idx: bestIdx, code: `s-${bestIdx}` };
         }
       }
-      if (bestIdx !== -1) return { type: "railStation", idx: bestIdx, code: `s-${bestIdx}` };
+
+      if (k >= 5.0 && state.railStationGrid) {
+        const showAllStns = k >= 10.5;
+        const cgx = Math.floor(mx / RAIL_STN_CELL);
+        const cgy = Math.floor(my / RAIL_STN_CELL);
+        const rCells = Math.ceil(stnHitR / RAIL_STN_CELL);
+        let bestIdx = -1, bestD = stnHitRSq;
+        for (let dx = -rCells; dx <= rCells; dx++) {
+          for (let dy = -rCells; dy <= rCells; dy++) {
+            const bucket = state.railStationGrid.get(`${cgx + dx},${cgy + dy}`);
+            if (!bucket) continue;
+            for (let i = 0; i < bucket.length; i++) {
+              const s = bucket[i];
+              if (!showAllStns && s.lines.length < 2) continue;
+              const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
+              if (d < bestD) { bestD = d; bestIdx = s.idx; }
+            }
+          }
+        }
+        if (bestIdx !== -1) return { type: "railStation", idx: bestIdx, code: `s-${bestIdx}` };
+      }
+
+      // 3. O(1) Spatial-Grid Rail Line Hit-Testing (checks ~5 local lines instead of 607!)
+      const tol = (isMobileViewport() ? 13 : 9) / k;
+      const tolSq = tol * tol;
+      let bestLine = null;
+      let bestScore = Infinity;
+
+      const candidates = state.railLineGrid
+        ? state.railLineGrid.get(`${Math.floor(mx / RAIL_LINE_CELL)},${Math.floor(my / RAIL_LINE_CELL)}`) || []
+        : state.railCompiledLines;
+
+      for (let i = 0; i < candidates.length; i++) {
+        const l = candidates[i];
+        if (state.activeRailCat !== "all" && l.cat !== state.activeRailCat) continue;
+        const b = l.bbox;
+        if (mx < b[0] - tol || mx > b[2] + tol || my < b[1] - tol || my > b[3] + tol) continue;
+
+        let minD = tolSq;
+        for (let sIdx = 0; sIdx < l.projSegs.length; sIdx++) {
+          const pts = l.projSegs[sIdx];
+          for (let j = 0; j < pts.length - 2; j += 2) {
+            const d = distToSegmentSq(mx, my, pts[j], pts[j + 1], pts[j + 2], pts[j + 3]);
+            if (d < minD) minD = d;
+          }
+        }
+        if (minD < tolSq) {
+          const prioBoost = (RAIL_CAT_PRIORITY[l.cat] || 0) * (tolSq * 0.06);
+          const score = minD - prioBoost;
+          if (score < bestScore) {
+            bestScore = score;
+            bestLine = l;
+          }
+        }
+      }
+
+      if (bestLine) return { type: "railLine", id: bestLine.id, code: `l-${bestLine.id}` };
     }
 
-    // 3. O(1) Spatial-Grid Rail Line Hit-Testing (checks ~5 local lines instead of 607!)
-    const tol = (isMobileViewport() ? 13 : 9) / k;
-    const tolSq = tol * tol;
-    let bestLine = null;
-    let bestScore = Infinity;
-
-    const candidates = state.railLineGrid
-      ? state.railLineGrid.get(`${Math.floor(mx / RAIL_LINE_CELL)},${Math.floor(my / RAIL_LINE_CELL)}`) || []
-      : state.railCompiledLines;
-
-    for (let i = 0; i < candidates.length; i++) {
-      const l = candidates[i];
-      if (state.activeRailCat !== "all" && l.cat !== state.activeRailCat) continue;
-      const b = l.bbox;
-      if (mx < b[0] - tol || mx > b[2] + tol || my < b[1] - tol || my > b[3] + tol) continue;
-
-      let minD = tolSq;
-      for (let sIdx = 0; sIdx < l.projSegs.length; sIdx++) {
-        const pts = l.projSegs[sIdx];
-        for (let j = 0; j < pts.length - 2; j += 2) {
-          const d = distToSegmentSq(mx, my, pts[j], pts[j + 1], pts[j + 2], pts[j + 3]);
-          if (d < minD) minD = d;
-        }
-      }
-      if (minD < tolSq) {
-        const prioBoost = (RAIL_CAT_PRIORITY[l.cat] || 0) * (tolSq * 0.06);
-        const score = minD - prioBoost;
-        if (score < bestScore) {
-          bestScore = score;
-          bestLine = l;
+    // 4. Open Administrative Region (Prefecture) click in Railway Mode -> Quick switch to Regions Mode!
+    //    (Skipped while actively picking stations in Rail Route Planner so stray land taps don't interrupt routing.)
+    if (!state.railRouteMode) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      for (let i = state.prefItems.length - 1; i >= 0; i--) {
+        const item = state.prefItems[i];
+        if (pointInBbox(mx, my, item.bbox) && ctx.isPointInPath(item.path2d, mx, my)) {
+          return { type: "railPref", code: item.code, pref: item, mx, my };
         }
       }
     }
 
-    if (bestLine) return { type: "railLine", id: bestLine.id, code: `l-${bestLine.id}` };
     return null;
   }
 

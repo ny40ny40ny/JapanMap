@@ -102,6 +102,8 @@
         okinawaInsetSub: "精選 {n} 個景點 · 點擊放大",
         okinawaInsetSubCompact: "{n} 處景點 · 點擊",
         tooltipPrefBadge: "精選 {n} 個景點 · 點擊放大探索",
+        tooltipSwitchToRail: "🚅 點擊切換至鐵路模式檢視路線",
+        tooltipSwitchToRailStn: "🚅 點擊切換至鐵路模式檢視車站",
         tooltipMuniBadge: "★ {n} 個景點字卡 · 點擊查看",
         tooltipMuniEmpty: "點擊探索 / 新增自訂景點",
       },
@@ -321,6 +323,7 @@
         noNearbyAtts: "此路線周邊暫無預設精選景點，可切換至「地區模式」自由探索或新增景點。",
         tooltipLineSub: "{op} · {n} 站 · 點擊查看沿線",
         tooltipStationSub: "{n} 條營運路線停靠 · 點擊查看轉乘",
+        tooltipSwitchToRegion: "🗾 點擊切換至地區模式探索（{n} 個景點）",
         openRailList: "路線總覽",
         filterLinesPlaceholder: "快速篩選目前列表中的路線或營運公司…",
         okinawaRailSub: "ゆいレール（沖繩單軌）· 點擊放大",
@@ -520,6 +523,8 @@
         okinawaInsetSub: "{n} featured spots · Click to zoom",
         okinawaInsetSubCompact: "{n} spots · Tap",
         tooltipPrefBadge: "{n} featured spots · Click to explore",
+        tooltipSwitchToRail: "🚅 Click to switch to Railway Mode",
+        tooltipSwitchToRailStn: "🚅 Click to inspect station in Railway Mode",
         tooltipMuniBadge: "★ {n} attraction cards · Click to view",
         tooltipMuniEmpty: "Click to explore or add custom spot",
       },
@@ -739,6 +744,7 @@
         noNearbyAtts: "No curated spots directly along this line yet — switch to Regions Mode to explore freely.",
         tooltipLineSub: "{op} · {n} stations · Click to inspect",
         tooltipStationSub: "{n} operating line(s) · Click for transfers",
+        tooltipSwitchToRegion: "🗾 Click to explore in Regions Mode ({n} spots)",
         openRailList: "Rail Directory",
         filterLinesPlaceholder: "Filter lines or operators in this list…",
         okinawaRailSub: "Yui Rail (Okinawa Monorail) · Click to zoom",
@@ -938,6 +944,8 @@
         okinawaInsetSub: "厳選 {n} スポット・クリックで拡大",
         okinawaInsetSubCompact: "{n} 件・タップ",
         tooltipPrefBadge: "厳選 {n} スポット・クリックして探索",
+        tooltipSwitchToRail: "🚅 クリックで鉄道モードへ切替",
+        tooltipSwitchToRailStn: "🚅 クリックで鉄道モードの駅詳細へ",
         tooltipMuniBadge: "★ {n} 件のスポット・クリックで表示",
         tooltipMuniEmpty: "クリックして探索・マイスポットを追加",
       },
@@ -1157,6 +1165,7 @@
         noNearbyAtts: "この沿線に登録済みスポットはありません。「エリアモード」で自由に探索できます。",
         tooltipLineSub: "{op} · 全 {n} 駅 · クリックして詳細",
         tooltipStationSub: "{n} 路線乗り入れ · クリックして乗換を確認",
+        tooltipSwitchToRegion: "🗾 クリックでエリアモードへ切替（{n} スポット）",
         openRailList: "路線一覧",
         filterLinesPlaceholder: "路線名や鉄道会社名で絞り込み…",
         okinawaRailSub: "ゆいレール（沖縄都市モノレール）· クリックで拡大",
@@ -1335,7 +1344,7 @@
     if (packs[code]) return packs[code];
     if (inflightLoads[code]) return inflightLoads[code];
 
-    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797669895`;
+    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797670206`;
     inflightLoads[code] = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
