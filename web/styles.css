@@ -3005,6 +3005,9 @@ button, input, textarea, select {
 .mode-tab[data-app-mode="railway"].active {
   color: #0052a5;
 }
+.mode-tab[data-app-mode="groups"].active {
+  color: #1d7a65;
+}
 
 /* Map Layer Visibility Toggle Pills (Spots / Railways) */
 .layer-toggle-group {
@@ -3072,10 +3075,12 @@ button, input, textarea, select {
 }
 
 /* Railway Category Filter Bar */
-.rail-filter-bar {
+.rail-filter-bar,
+.group-mode-bar {
   position: fixed;
   top: 76px;
   left: 16px;
+  max-width: calc(100vw - 440px);
   z-index: 30;
   display: flex;
   flex-wrap: wrap;
@@ -3085,6 +3090,51 @@ button, input, textarea, select {
   background: rgba(250, 248, 243, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.8);
   box-shadow: var(--shadow-sm);
+}
+.group-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid rgba(27, 45, 66, 0.12);
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+.group-mode-chip:hover {
+  border-color: #1d7a65;
+  color: #1d7a65;
+}
+.group-mode-chip.active {
+  background: #1b2d42;
+  border-color: #1b2d42;
+  color: #fff;
+}
+.group-mode-chip.create-chip {
+  background: rgba(29, 122, 101, 0.1);
+  border-color: rgba(29, 122, 101, 0.28);
+  color: #1d7a65;
+}
+.group-mode-chip.create-chip:hover {
+  background: #1d7a65;
+  color: #fff;
+}
+.group-mode-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.group-mode-cnt {
+  font-size: 10.5px;
+  font-weight: 800;
+  opacity: 0.72;
 }
 .rail-chip {
   display: inline-flex;
@@ -4211,7 +4261,10 @@ button, input, textarea, select {
     height: 28px;
     padding: 0 7px;
     font-size: 11px;
-    gap: 3px;
+    gap: 2px;
+  }
+  .mode-tab-icon {
+    display: none;
   }
   .mode-tab-full {
     display: none;
@@ -4219,18 +4272,27 @@ button, input, textarea, select {
   .mode-tab-short {
     display: inline;
   }
-  /* Region & Rail filter bars sit right beside the 2-tab Mode Switcher on the exact same row (top: 60px)! */
+  /* Region, Rail & Group bars sit right beside the 3-tab Mode Switcher cleanly! */
   .region-bar,
-  .rail-filter-bar {
+  .rail-filter-bar,
+  .group-mode-bar {
     top: 60px;
-    left: 132px;
+    left: 166px;
     right: 8px;
+    max-width: none;
     padding: 3px 5px;
     gap: 4px;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+  }
+  .group-mode-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .group-mode-chip {
+    padding: 4px 8px;
+    font-size: 11px;
   }
   .layer-toggle-group {
     padding: 2px;

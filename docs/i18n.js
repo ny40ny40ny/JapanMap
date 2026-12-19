@@ -249,6 +249,11 @@
         jumpToRailMap: "在鐵路地圖檢視",
         emptyItems: "這個群組目前還沒有景點或車站",
         emptyItemsSub: "在地圖上探索景點或車站時，點擊「加入群組」即可收藏進來。",
+        allGroupsChip: "全部群組",
+        openListBtn: "群組清單",
+        newGroupShort: "＋ 新建",
+        modeHint: "純淨群組地圖 — 點選上方群組聚焦收藏景點、車站與周邊鐵道，點擊圖釘開啟詳情",
+        modeHintSignIn: "登入 Google 帳號即可在純淨地圖上檢視個人行程群組與收藏車站",
       },
       settings: {
         btnTitle: "顯示與語言設定",
@@ -258,6 +263,8 @@
         attractionsShort: "地區",
         railway: "鐵路模式",
         railwayShort: "鐵路",
+        groups: "群組模式",
+        groupsShort: "群組",
       },
       layers: {
         spots: "景點",
@@ -660,6 +667,11 @@
         jumpToRailMap: "View on Rail Map",
         emptyItems: "No spots or stations in this group yet",
         emptyItemsSub: "While exploring spots or railway stations, tap \"Add to Group\" to save them here.",
+        allGroupsChip: "All Groups",
+        openListBtn: "Groups",
+        newGroupShort: "+ New",
+        modeHint: "Clean Group Map — pick a group above to inspect saved spots, stations & nearby railways",
+        modeHintSignIn: "Sign in with Google to view your saved trip groups on a clean minimalist map",
       },
       settings: {
         btnTitle: "Language & Display Settings",
@@ -669,6 +681,8 @@
         attractionsShort: "Area",
         railway: "Railways",
         railwayShort: "Rail",
+        groups: "Groups",
+        groupsShort: "Groups",
       },
       layers: {
         spots: "Spots",
@@ -1071,6 +1085,11 @@
         jumpToRailMap: "鉄道路線図で見る",
         emptyItems: "このグループにはまだスポットや駅がありません",
         emptyItemsSub: "地図でスポットや駅を探索している際に「グループに追加」を押すとここに保存されます。",
+        allGroupsChip: "すべて",
+        openListBtn: "グループ一覧",
+        newGroupShort: "＋ 新規",
+        modeHint: "グループ専用マップ — 上のグループを選ぶと保存したスポット・駅・周辺路線をすっきり表示",
+        modeHintSignIn: "Google でログインすると専用マップでマイグループを確認できます",
       },
       settings: {
         btnTitle: "言語・表示設定",
@@ -1080,6 +1099,8 @@
         attractionsShort: "エリア",
         railway: "鉄道モード",
         railwayShort: "鉄道",
+        groups: "グループモード",
+        groupsShort: "グループ",
       },
       layers: {
         spots: "スポット",
@@ -1314,7 +1335,7 @@
     if (packs[code]) return packs[code];
     if (inflightLoads[code]) return inflightLoads[code];
 
-    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797668927`;
+    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1797669895`;
     inflightLoads[code] = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);

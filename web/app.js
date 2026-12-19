@@ -241,10 +241,12 @@
     modeSwitcher: document.getElementById("mode-switcher"),
     regionBar: document.getElementById("region-bar"),
     railFilterBar: document.getElementById("rail-filter-bar"),
+    groupModeBar: document.getElementById("group-mode-bar"),
     btnHome: document.getElementById("btn-home"),
     btnBackJapan: document.getElementById("btn-back-japan"),
     btnRailList: document.getElementById("btn-rail-list"),
     btnRailRoute: document.getElementById("btn-rail-route"),
+    btnGroupList: document.getElementById("btn-group-list"),
     btnToggleIslands: document.getElementById("btn-toggle-islands"),
     btnLayerSpots: document.getElementById("btn-layer-spots"),
     btnLayerRails: document.getElementById("btn-layer-rails"),
@@ -503,6 +505,10 @@
       } else if (pref) {
         el.mapHintText.textContent = t("map.hintPref", { name: prefName(pref) });
       }
+    } else if (state.appMode === "groups") {
+      renderGroupModeBar();
+      if (!el.drawer.classList.contains("closed")) renderGroupsDrawer();
+      el.mapHintText.textContent = state.user ? t("groups.modeHint") : t("groups.modeHintSignIn");
     } else if (state.mode === "favorites") {
       renderFavoritesDrawer();
     } else if (state.mode === "groups") {
@@ -1106,6 +1112,10 @@
       renderRailwayFrame();
       return;
     }
+    if (state.appMode === "groups") {
+      renderGroupModeFrame();
+      return;
+    }
     const { k, tx, ty } = state.cam;
 
     // 1. Sea background gradient (cached — zero per-frame allocation!)
@@ -1134,9 +1144,6 @@
     const viewMaxX = (stageWidth - tx) / k;
     const viewMaxY = (stageHeight - ty) / k;
 
-    const activeGroup = getActiveGroupMapFilter();
-    const groupPrefCounts = activeGroup ? getGroupPrefCountMap(activeGroup) : null;
-
     // 3. Draw visible prefectures (frustum-culled!)
     for (let i = 0; i < state.prefItems.length; i++) {
       const item = state.prefItems[i];
@@ -1161,17 +1168,14 @@
           ctx.stroke(item.path2d);
         }
       } else {
-        const inGroup = !groupPrefCounts || groupPrefCounts.has(item.code);
-        const dimmed = (state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion) || !inGroup;
+        const dimmed = state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion;
         ctx.globalAlpha = dimmed ? 0.24 : 1;
         ctx.fillStyle = isHovered
           ? (REGION_HOVER_COLORS[item.meta.regionKey] || "#c9c2b5")
           : (REGION_COLORS[item.meta.regionKey] || "#d7d2c8");
         ctx.fill(item.path2d);
-        ctx.strokeStyle = isHovered
-          ? "#c84b31"
-          : (groupPrefCounts && inGroup ? activeGroup.color : "rgba(255, 255, 255, 0.92)");
-        ctx.lineWidth = (isHovered ? 2.1 : (groupPrefCounts && inGroup ? 1.8 : 1.0)) / k;
+        ctx.strokeStyle = isHovered ? "#c84b31" : "rgba(255, 255, 255, 0.92)";
+        ctx.lineWidth = (isHovered ? 2.1 : 1.0) / k;
         ctx.stroke(item.path2d);
         ctx.globalAlpha = 1;
       }
@@ -1260,33 +1264,6 @@
       }
     }
 
-    // 4c. Active Group Map View (Nationwide): draw rail tracks serving the group's saved stations!
-    if (!isPrefMode && activeGroup && state.showRailsLayer && state.railLoaded && activeGroup.stationIds && activeGroup.stationIds.length) {
-      const servingLineIds = new Set();
-      for (let i = 0; i < activeGroup.stationIds.length; i++) {
-        const sIdx = findStationIndexByKey(activeGroup.stationIds[i]);
-        if (sIdx >= 0) {
-          const sObj = state.railCompiledStations[sIdx];
-          if (sObj) sObj.lines.forEach((lid) => servingLineIds.add(lid));
-        }
-      }
-      if (servingLineIds.size) {
-        ctx.save();
-        ctx.lineJoin = "bevel";
-        ctx.lineCap = "butt";
-        for (const lid of servingLineIds) {
-          const l = state.railCompiledById.get(lid);
-          if (!l) continue;
-          ctx.globalAlpha = 0.65;
-          ctx.strokeStyle = l.col;
-          ctx.lineWidth = Math.min(3.0, 1.4 + Math.log2(Math.max(1, k)) * 0.4) / k;
-          ctx.stroke(l.path2d);
-        }
-        ctx.restore();
-        ctx.globalAlpha = 1;
-      }
-    }
-
     // 5. Screen-space crisp labels, pins & Okinawa inset (always razor-sharp!)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -1305,8 +1282,7 @@
         const sx = item.labelPos[0] * k + tx;
         const sy = item.labelPos[1] * k + ty;
         if (sx < -40 || sx > stageWidth + 40 || sy < 50 || sy > stageHeight + 30) continue;
-        const inGroup = !groupPrefCounts || groupPrefCounts.has(item.code);
-        const dimmed = (state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion) || !inGroup;
+        const dimmed = state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion;
         const labelTxt = prefShortName(item.meta);
         ctx.globalAlpha = dimmed ? 0.22 : 0.92;
         ctx.lineWidth = 3;
@@ -1314,31 +1290,8 @@
         ctx.strokeText(labelTxt, sx, sy);
         ctx.fillStyle = "#1b2d42";
         ctx.fillText(labelTxt, sx, sy);
-
-        if (groupPrefCounts && inGroup) {
-          const gCnt = groupPrefCounts.get(item.code);
-          const bx = sx;
-          const by = sy - 14;
-          ctx.globalAlpha = 1;
-          ctx.beginPath();
-          ctx.arc(bx, by, 8.5, 0, Math.PI * 2);
-          ctx.fillStyle = activeGroup.color || "#c0392b";
-          ctx.fill();
-          ctx.lineWidth = 1.6;
-          ctx.strokeStyle = "#ffffff";
-          ctx.stroke();
-          ctx.font = `800 9.5px "Segoe UI", sans-serif`;
-          ctx.fillStyle = "#ffffff";
-          ctx.fillText(String(gCnt), bx, by + 0.5);
-          ctx.font = `700 ${fontSize}px ${mapFont}`;
-        }
       }
       ctx.globalAlpha = 1;
-
-      // Active Group Dual-Layer Overlay: Simultaneous Saved Attractions (📍) + Saved Stations (🚉)!
-      if (activeGroup) {
-        drawGroupMapPins(activeGroup, k, tx, ty, hover);
-      }
 
       // Okinawa cartographic inset box
       drawOkinawaInset(hover && hover.type === "inset");
@@ -1477,42 +1430,68 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function getGroupMapItems(group) {
-    const spots = [];
-    const stations = [];
-    if (!group) return { spots, stations };
-    const attById = new Map(allAttractions().map((a) => [a.id, a]));
-    if (state.showSpotsLayer) {
-      for (const aid of group.attractionIds || []) {
-        const a = attById.get(aid);
-        if (!a || typeof a.lon !== "number" || typeof a.lat !== "number") continue;
-        const [x, y] = project(a.lon, a.lat);
-        spots.push({ id: a.id, att: a, x, y, label: shortenAttractionLabel(attrName(a)), fullName: attrName(a) });
-      }
+  function getGroupModeTargets() {
+    if (!state.groups.length) return [];
+    if (state.activeGroupMapFilterId) {
+      const one = state.groups.find((g) => g.id === state.activeGroupMapFilterId);
+      if (one) return [one];
     }
-    if (state.showRailsLayer) {
-      for (const sk of group.stationIds || []) {
-        const parsed = parseStationKey(sk);
-        if (parsed.lon == null || parsed.lat == null) continue;
-        const [x, y] = project(parsed.lon, parsed.lat);
-        stations.push({ key: sk, name: parsed.name, x, y });
-      }
-    }
-    return { spots, stations };
+    return state.groups;
   }
 
-  function drawGroupMapPins(group, k, tx, ty, hover) {
-    const { spots, stations } = getGroupMapItems(group);
+  function getGroupMapItems(groupOrList) {
+    const groups = Array.isArray(groupOrList) ? groupOrList : (groupOrList ? [groupOrList] : []);
+    const spotMap = new Map();
+    const stationMap = new Map();
+    if (!groups.length) return { spots: [], stations: [] };
+    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+
+    for (let gi = 0; gi < groups.length; gi++) {
+      const group = groups[gi];
+      const gCol = group.color || "#c84b31";
+      if (state.showSpotsLayer) {
+        for (const aid of group.attractionIds || []) {
+          if (spotMap.has(aid)) continue;
+          const a = attById.get(aid);
+          if (!a || typeof a.lon !== "number" || typeof a.lat !== "number") continue;
+          const [x, y] = project(a.lon, a.lat);
+          spotMap.set(aid, {
+            id: a.id,
+            att: a,
+            x,
+            y,
+            color: gCol,
+            groupName: group.name,
+            label: shortenAttractionLabel(attrName(a)),
+            fullName: attrName(a),
+          });
+        }
+      }
+      if (state.showRailsLayer) {
+        for (const sk of group.stationIds || []) {
+          if (stationMap.has(sk)) continue;
+          const parsed = parseStationKey(sk);
+          if (parsed.lon == null || parsed.lat == null) continue;
+          const [x, y] = project(parsed.lon, parsed.lat);
+          stationMap.set(sk, { key: sk, name: parsed.name, x, y, groupName: group.name });
+        }
+      }
+    }
+    return { spots: Array.from(spotMap.values()), stations: Array.from(stationMap.values()) };
+  }
+
+  function drawGroupMapPins(groups, k, tx, ty, hover) {
+    const { spots, stations } = getGroupMapItems(groups);
     const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
     const fScale = getActiveFontScale();
     const lblPx = Math.round(11 * fScale * 10) / 10;
     const occupied = new Set();
 
-    const drawLabel = (text, sx, sy, color) => {
-      const gx = Math.floor(sx / 74);
+    const drawLabel = (text, sx, sy, color, force = false) => {
+      const gx = Math.floor(sx / 76);
       const gy = Math.floor(sy / 18);
       const key = `${gx},${gy}`;
-      if (occupied.has(key)) return;
+      if (!force && occupied.has(key)) return;
       occupied.add(key);
       ctx.font = `700 ${lblPx}px ${mapFont}`;
       ctx.textAlign = "left";
@@ -1524,19 +1503,19 @@
       ctx.fillText(text, sx + 10, sy);
     };
 
-    // Draw saved stations (indigo rounded badges)
+    // Draw saved stations (crisp indigo rounded badges)
     for (let i = 0; i < stations.length; i++) {
       const st = stations[i];
       const sx = st.x * k + tx;
       const sy = st.y * k + ty;
-      if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
+      if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
       const isHov = hover && hover.type === "grpStn" && hover.code === st.key;
       ctx.beginPath();
-      ctx.arc(sx, sy, isHov ? 11.5 : 9.5, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(0, 82, 165, 0.2)";
+      ctx.arc(sx, sy, isHov ? 11.5 : 9.2, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0, 82, 165, 0.18)";
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(sx, sy, isHov ? 7.8 : 6.6, 0, Math.PI * 2);
+      ctx.arc(sx, sy, isHov ? 7.8 : 6.4, 0, Math.PI * 2);
       ctx.fillStyle = "#0052a5";
       ctx.fill();
       ctx.lineWidth = 2;
@@ -1544,20 +1523,20 @@
       ctx.stroke();
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(sx - 2.2, sy - 2.2, 4.4, 4.4);
-      if (!state.interacting || isHov) drawLabel(`🚉 ${st.name}`, sx, sy, "#0052a5");
+      if (!state.interacting || isHov) drawLabel(`🚉 ${st.name}`, sx, sy, "#0052a5", isHov);
     }
 
-    // Draw saved attractions (vermilion/group-colored GPS pins)
-    const spotCol = group.color || "#c84b31";
+    // Draw saved attractions (group-colored GPS pins)
     for (let i = 0; i < spots.length; i++) {
       const sp = spots[i];
       const sx = sp.x * k + tx;
       const sy = sp.y * k + ty;
-      if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
+      if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
       const isHov = hover && hover.type === "grpSpot" && hover.code === sp.id;
+      const spotCol = sp.color || "#c84b31";
       ctx.beginPath();
-      ctx.arc(sx, sy, isHov ? 11.5 : 9.5, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(200, 75, 49, 0.22)";
+      ctx.arc(sx, sy, isHov ? 12 : 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(27, 45, 66, 0.14)";
       ctx.fill();
       ctx.beginPath();
       ctx.arc(sx, sy, isHov ? 7.8 : 6.6, 0, Math.PI * 2);
@@ -1570,8 +1549,219 @@
       ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
-      if (!state.interacting || isHov) drawLabel(sp.label, sx, sy, "#1b2d42");
+      if (!state.interacting || isHov) drawLabel(sp.label, sx, sy, "#1b2d42", isHov);
     }
+  }
+
+  /* ==================== Dedicated Group Mode (Ultra-Clean Minimalist Basemap) ==================== */
+  function renderGroupModeFrame() {
+    const { k, tx, ty } = state.cam;
+    const hover = state.hoverTarget;
+    const fast = state.interacting || Boolean(state.animId);
+
+    // 1. Calm mist-blue sea backdrop (zero visual clutter!)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = bgGradRail || "#dce8f0";
+    ctx.fillRect(0, 0, stageWidth, stageHeight);
+
+    // 2. Map-space transform
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
+    ctx.lineJoin = "bevel";
+    ctx.lineCap = "butt";
+
+    if (!fast && state.graticulePath) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(36, 71, 110, 0.05)";
+      ctx.lineWidth = 0.8 / k;
+      ctx.setLineDash([3 / k, 5 / k]);
+      ctx.stroke(state.graticulePath);
+      ctx.restore();
+    }
+
+    const viewMinX = -tx / k;
+    const viewMinY = -ty / k;
+    const viewMaxX = (stageWidth - tx) / k;
+    const viewMaxY = (stageHeight - ty) / k;
+
+    // 3. Clean uniform warm-ivory Japan silhouette (NO noisy purple/rainbow prefecture fills!)
+    ctx.fillStyle = "#f7f5ef";
+    ctx.strokeStyle = "#d6d1c4";
+    ctx.lineWidth = 0.85 / k;
+    for (let i = 0; i < state.prefItems.length; i++) {
+      const item = state.prefItems[i];
+      const b = item.bbox;
+      if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
+      ctx.fill(item.path2d);
+      ctx.stroke(item.path2d);
+    }
+
+    const targetGroups = getGroupModeTargets();
+
+    // 4. Clean Railway Layer in Group Mode:
+    //    - Serving rail lines for saved stations (always crisp)
+    //    - Nearby operating rail lines in viewport when zoomed in (k >= 10) for effortless trip context!
+    if (state.showRailsLayer && state.railLoaded) {
+      const servingLineIds = new Set();
+      for (let gi = 0; gi < targetGroups.length; gi++) {
+        const stns = targetGroups[gi].stationIds || [];
+        for (let i = 0; i < stns.length; i++) {
+          const sIdx = findStationIndexByKey(stns[i]);
+          if (sIdx >= 0) {
+            const sObj = state.railCompiledStations[sIdx];
+            if (sObj) sObj.lines.forEach((lid) => servingLineIds.add(lid));
+          }
+        }
+      }
+
+      const logK = Math.log2(Math.max(1, k));
+
+      // Subtle context railways in viewport when zoomed into an urban area (k >= 10)
+      if (k >= 10) {
+        for (let i = state.railCompiledLines.length - 1; i >= 0; i--) {
+          const l = state.railCompiledLines[i];
+          if (servingLineIds.has(l.id)) continue;
+          const b = l.bbox;
+          if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
+          const isShink = l.cat === "shinkansen";
+          ctx.globalAlpha = isShink ? 0.55 : 0.38;
+          ctx.strokeStyle = l.col;
+          ctx.lineWidth = (isShink ? Math.min(3.4, 1.8 + logK * 0.35) : Math.min(2.2, 1.0 + logK * 0.25)) / k;
+          ctx.stroke(l.path2d);
+        }
+      }
+
+      // Crisp serving lines for the group's saved stations
+      if (servingLineIds.size) {
+        for (const lid of servingLineIds) {
+          const l = state.railCompiledById.get(lid);
+          if (!l) continue;
+          const b = l.bbox;
+          if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
+          ctx.globalAlpha = 0.85;
+          ctx.strokeStyle = l.col;
+          ctx.lineWidth = Math.min(3.4, 1.5 + logK * 0.42) / k;
+          ctx.stroke(l.path2d);
+        }
+      }
+
+      // Hovered rail line highlight when zoomed in
+      if (hover && hover.type === "railLine") {
+        const hl = state.railCompiledById.get(hover.id);
+        if (hl) {
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+          ctx.lineWidth = 5.6 / k;
+          ctx.stroke(hl.path2d);
+          ctx.strokeStyle = hl.col;
+          ctx.lineWidth = 3.2 / k;
+          ctx.stroke(hl.path2d);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // 5. Screen-space subtle geographic labels + crisp Saved Stations & Saved Spots pins!
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
+    const fScale = getActiveFontScale();
+
+    if (!fast && k < 5.5) {
+      const pFontPx = Math.min(12, Math.max(9.5, 10.5 * Math.pow(k, 0.18))) * fScale;
+      ctx.font = `600 ${pFontPx}px ${mapFont}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.globalAlpha = Math.max(0.16, 0.36 - (k - 1) * 0.05);
+      for (let i = 0; i < state.prefItems.length; i++) {
+        const item = state.prefItems[i];
+        if (item.code === "47") continue;
+        const sx = item.labelPos[0] * k + tx;
+        const sy = item.labelPos[1] * k + ty;
+        if (sx < -40 || sx > stageWidth + 40 || sy < 50 || sy > stageHeight + 30) continue;
+        const lbl = prefShortName(item.meta);
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.strokeText(lbl, sx, sy);
+        ctx.fillStyle = "#4b6075";
+        ctx.fillText(lbl, sx, sy);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Saved Stations & Saved Attractions pins
+    if (targetGroups.length) {
+      drawGroupMapPins(targetGroups, k, tx, ty, hover);
+    }
+
+    // Okinawa Inset when zoomed out
+    if (k < 2.2) {
+      drawOkinawaInset(hover && hover.type === "grpOkinawa", true);
+    }
+  }
+
+  function hitTestGroupMode(sx, sy) {
+    const { k, tx, ty } = state.cam;
+
+    if (k < 2.2) {
+      const box = getInsetBox();
+      if (sx >= box.x && sx <= box.x + box.w && sy >= box.y && sy <= box.y + box.h) {
+        return { type: "grpOkinawa", code: "47" };
+      }
+    }
+
+    const targetGroups = getGroupModeTargets();
+    if (targetGroups.length) {
+      const hitR = isMobileViewport() ? 18 : 13;
+      const { spots, stations } = getGroupMapItems(targetGroups);
+      for (let i = spots.length - 1; i >= 0; i--) {
+        const sp = spots[i];
+        const dx = sx - (sp.x * k + tx);
+        const dy = sy - (sp.y * k + ty);
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          return { type: "grpSpot", code: sp.id, spot: sp };
+        }
+      }
+      for (let i = stations.length - 1; i >= 0; i--) {
+        const st = stations[i];
+        const dx = sx - (st.x * k + tx);
+        const dy = sy - (st.y * k + ty);
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          return { type: "grpStn", code: st.key, station: st };
+        }
+      }
+    }
+
+    // Allow hovering nearby railway lines when zoomed in (k >= 10)
+    if (state.showRailsLayer && state.railLoaded && k >= 10) {
+      const mx = (sx - tx) / k;
+      const my = (sy - ty) / k;
+      const tol = (isMobileViewport() ? 12 : 8) / k;
+      const tolSq = tol * tol;
+      const candidates = state.railLineGrid
+        ? state.railLineGrid.get(`${Math.floor(mx / RAIL_LINE_CELL)},${Math.floor(my / RAIL_LINE_CELL)}`) || []
+        : [];
+      let bestLine = null;
+      let bestScore = Infinity;
+      for (let i = 0; i < candidates.length; i++) {
+        const l = candidates[i];
+        const b = l.bbox;
+        if (mx < b[0] - tol || mx > b[2] + tol || my < b[1] - tol || my > b[3] + tol) continue;
+        let minD = tolSq;
+        for (let sIdx = 0; sIdx < l.projSegs.length; sIdx++) {
+          const pts = l.projSegs[sIdx];
+          for (let j = 0; j < pts.length - 2; j += 2) {
+            const d = distToSegmentSq(mx, my, pts[j], pts[j + 1], pts[j + 2], pts[j + 3]);
+            if (d < minD) minD = d;
+          }
+        }
+        if (minD < tolSq && minD < bestScore) {
+          bestScore = minD;
+          bestLine = l;
+        }
+      }
+      if (bestLine) return { type: "railLine", id: bestLine.id, code: `l-${bestLine.id}` };
+    }
+
+    return null;
   }
 
   function buildVisiblePinClusters(k, tx, ty) {
@@ -1690,6 +1880,9 @@
     if (state.appMode === "railway") {
       return hitTestRailway(sx, sy);
     }
+    if (state.appMode === "groups") {
+      return hitTestGroupMode(sx, sy);
+    }
     const { k, tx, ty } = state.cam;
     const isPrefMode = state.mode === "prefecture" && state.selectedPrefCode;
 
@@ -1701,31 +1894,6 @@
         sy >= box.y && sy <= box.y + box.h
       ) {
         return { type: "inset", code: "47" };
-      }
-    }
-
-    // 1b. Active Group Map Pins (Spots + Stations together in nationwide view!)
-    if (!isPrefMode) {
-      const activeGroup = getActiveGroupMapFilter();
-      if (activeGroup) {
-        const hitR = isMobileViewport() ? 18 : 13;
-        const { spots, stations } = getGroupMapItems(activeGroup);
-        for (let i = spots.length - 1; i >= 0; i--) {
-          const sp = spots[i];
-          const dx = sx - (sp.x * k + tx);
-          const dy = sy - (sp.y * k + ty);
-          if (dx * dx + dy * dy <= hitR * hitR) {
-            return { type: "grpSpot", code: sp.id, spot: sp };
-          }
-        }
-        for (let i = stations.length - 1; i >= 0; i--) {
-          const st = stations[i];
-          const dx = sx - (st.x * k + tx);
-          const dy = sy - (st.y * k + ty);
-          if (dx * dx + dy * dy <= hitR * hitR) {
-            return { type: "grpStn", code: st.key, station: st };
-          }
-        }
       }
     }
 
@@ -2295,8 +2463,17 @@
       selectRailStation(hit.idx, { pan: true });
       return;
     }
+    if (hit.type === "grpOkinawa") {
+      const oki = state.prefItemByCode.get("47");
+      if (oki) zoomToBbox(oki.mainBbox, { drawerOpen: !el.drawer.classList.contains("closed"), padding: 48, duration: 360 });
+      return;
+    }
     if (hit.type === "railLine") {
-      selectRailLine(hit.id, { focus: false });
+      if (state.appMode === "groups") {
+        setAppMode("railway").then(() => selectRailLine(hit.id, { focus: false }));
+      } else {
+        selectRailLine(hit.id, { focus: false });
+      }
       return;
     }
     if (hit.type === "inset" || hit.type === "pref") {
@@ -2351,6 +2528,27 @@
           state.selectedRailStationIdx = null;
           renderRailwayDrawer();
           updateBreadcrumb();
+          scheduleRender();
+        })
+      );
+      return;
+    }
+
+    if (state.appMode === "groups") {
+      const activeGrp = state.selectedGroupId ? state.groups.find((g) => g.id === state.selectedGroupId) : null;
+      parts.push(`<button class="crumb-btn${!activeGrp ? " active" : ""}" data-crumb="groups-all">${escapeHtml(t("modes.groups"))}</button>`);
+      if (activeGrp) {
+        parts.push(`<span class="crumb-sep">›</span>`);
+        parts.push(`<button class="crumb-btn active">${escapeHtml(activeGrp.name)}</button>`);
+      }
+      el.breadcrumb.innerHTML = parts.join("");
+      el.breadcrumb.querySelectorAll("[data-crumb='groups-all']").forEach((b) =>
+        b.addEventListener("click", () => {
+          state.selectedGroupId = null;
+          state.activeGroupMapFilterId = null;
+          renderGroupModeBar();
+          renderGroupsDrawer();
+          focusGroupModeCamera(null, 320);
           scheduleRender();
         })
       );
@@ -2944,60 +3142,119 @@
   }
 
   function updateGroupFilterBanner() {
-    if (!el.groupFilterBanner) return;
-    const grp = getActiveGroupMapFilter();
-    if (!grp) {
-      el.groupFilterBanner.classList.add("hidden");
+    // Dedicated Group Mode replaces the old banner over Regions Mode!
+    if (el.groupFilterBanner) el.groupFilterBanner.classList.add("hidden");
+  }
+
+  function renderGroupModeBar() {
+    if (!el.groupModeBar) return;
+    if (!state.user) {
+      el.groupModeBar.innerHTML = `
+        <button type="button" class="group-mode-chip create-chip" id="btn-gmb-signin">
+          <span>🔑</span>
+          <span>${escapeHtml(t("auth.signInGoogle"))}</span>
+        </button>
+      `;
+      const btn = document.getElementById("btn-gmb-signin");
+      if (btn) btn.addEventListener("click", () => openAuthModal({ openGroupsAfter: true }));
       return;
     }
-    el.gfbDot.style.background = grp.color || "#c0392b";
-    el.gfbText.textContent = `${grp.name}（${formatGroupSummaryCount(grp)}）`;
-    el.groupFilterBanner.classList.remove("hidden");
+
+    const activeId = state.activeGroupMapFilterId;
+    const allCount = state.groups.reduce(
+      (sum, g) => sum + ((g.attractionIds && g.attractionIds.length) || 0) + ((g.stationIds && g.stationIds.length) || 0),
+      0
+    );
+    const chips = [
+      `<button type="button" class="group-mode-chip${!activeId ? " active" : ""}" data-gm-gid="">
+        <span>📁</span>
+        <span>${escapeHtml(t("groups.allGroupsChip"))}</span>
+        <span class="group-mode-cnt">${allCount}</span>
+      </button>`,
+      ...state.groups.map((g) => {
+        const cnt = ((g.attractionIds && g.attractionIds.length) || 0) + ((g.stationIds && g.stationIds.length) || 0);
+        const isAct = activeId === g.id;
+        return `
+          <button type="button" class="group-mode-chip${isAct ? " active" : ""}" data-gm-gid="${escapeHtml(g.id)}">
+            <span class="group-mode-dot" style="background:${escapeHtml(g.color || "#c0392b")}"></span>
+            <span>${escapeHtml(g.name)}</span>
+            <span class="group-mode-cnt">${cnt}</span>
+          </button>
+        `;
+      }),
+      `<button type="button" class="group-mode-chip create-chip" id="btn-gmb-create">${escapeHtml(t("groups.newGroupShort"))}</button>`,
+    ];
+    el.groupModeBar.innerHTML = chips.join("");
+
+    el.groupModeBar.querySelectorAll("[data-gm-gid]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const gid = btn.dataset.gmGid || null;
+        state.activeGroupMapFilterId = gid;
+        state.selectedGroupId = gid;
+        renderGroupModeBar();
+        renderGroupsDrawer();
+        focusGroupModeCamera(gid);
+        scheduleRender();
+      });
+    });
+    const createBtn = document.getElementById("btn-gmb-create");
+    if (createBtn) createBtn.addEventListener("click", () => openGroupFormModal(null));
+  }
+
+  function focusGroupModeCamera(groupId = state.activeGroupMapFilterId, duration = 360) {
+    const targets = groupId
+      ? state.groups.filter((g) => g.id === groupId)
+      : state.groups;
+    const { spots, stations } = getGroupMapItems(targets);
+    // Include coordinates even if one layer is currently toggled OFF so focusing never gets lost
+    const pts = [
+      ...spots.map((s) => [s.x, s.y]),
+      ...stations.map((s) => [s.x, s.y]),
+    ];
+    if (!pts.length && targets.length) {
+      const attById = new Map(allAttractions().map((a) => [a.id, a]));
+      for (const g of targets) {
+        for (const aid of g.attractionIds || []) {
+          const a = attById.get(aid);
+          if (a && typeof a.lon === "number" && typeof a.lat === "number") pts.push(project(a.lon, a.lat));
+        }
+        for (const sk of g.stationIds || []) {
+          const p = parseStationKey(sk);
+          if (p.lon != null && p.lat != null) pts.push(project(p.lon, p.lat));
+        }
+      }
+    }
+    const drawerOpen = !el.drawer.classList.contains("closed");
+    if (pts.length >= 2) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const [px, py] of pts) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+      const padX = Math.max(4, (maxX - minX) * 0.14);
+      const padY = Math.max(4, (maxY - minY) * 0.14);
+      zoomToBbox([minX - padX, minY - padY, maxX + padX, maxY + padY], { drawerOpen, padding: 56, duration });
+    } else if (pts.length === 1) {
+      const [px, py] = pts[0];
+      zoomToBbox([px - 14, py - 14, px + 14, py + 14], { drawerOpen, padding: 56, duration });
+    } else {
+      resetToJapanCamera(duration);
+    }
   }
 
   async function setGroupMapFilter(groupId) {
     state.activeGroupMapFilterId = groupId || null;
+    state.selectedGroupId = groupId || null;
     updateGroupFilterBanner();
-    if (groupId) {
-      const grp = getActiveGroupMapFilter();
-      if (state.appMode === "railway") {
-        await setAppMode("attractions");
-      }
-      if (state.mode === "prefecture") {
-        state.mode = "groups";
-        state.selectedPrefCode = null;
-        state.selectedMuniCode = null;
-        el.btnBackJapan.classList.add("hidden");
-        el.btnToggleIslands.classList.add("hidden");
-      }
-      if (grp && grp.stationIds && grp.stationIds.length && state.showRailsLayer && !state.railLoaded) {
-        ensureRailwayDataLoaded({ silent: true }).then(() => scheduleRender());
-      }
-      // Fit camera smoothly to encompass BOTH saved attractions AND saved stations in this group!
-      if (grp) {
-        const { spots, stations } = getGroupMapItems(grp);
-        const pts = [
-          ...spots.map((s) => [s.x, s.y]),
-          ...stations.map((s) => [s.x, s.y]),
-        ];
-        if (pts.length >= 2) {
-          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-          for (const [px, py] of pts) {
-            if (px < minX) minX = px;
-            if (px > maxX) maxX = px;
-            if (py < minY) minY = py;
-            if (py > maxY) maxY = py;
-          }
-          zoomToBbox([minX - 10, minY - 10, maxX + 10, maxY + 10], { drawerOpen: true, padding: 56, duration: 360 });
-        } else if (pts.length === 1) {
-          const [px, py] = pts[0];
-          zoomToBbox([px - 24, py - 24, px + 24, py + 24], { drawerOpen: true, padding: 56, duration: 360 });
-        } else {
-          resetToJapanCamera(320);
-        }
-      }
+    if (state.appMode !== "groups") {
+      await setAppMode("groups");
+      return;
     }
-    if (state.mode === "groups") renderGroupsDrawer();
+    renderGroupModeBar();
+    renderGroupsDrawer();
+    focusGroupModeCamera(state.activeGroupMapFilterId, 360);
     scheduleRender();
   }
 
@@ -3222,12 +3479,22 @@
 
       document.getElementById("btn-group-back").addEventListener("click", () => {
         state.selectedGroupId = null;
+        if (state.appMode === "groups") {
+          state.activeGroupMapFilterId = null;
+          renderGroupModeBar();
+          focusGroupModeCamera(null, 320);
+        }
         renderGroupsDrawer();
+        scheduleRender();
       });
       const mapFilterBtn = document.getElementById("btn-group-map-filter");
       if (mapFilterBtn) {
         mapFilterBtn.addEventListener("click", () => {
-          setGroupMapFilter(isFiltering ? null : selectedGroup.id);
+          if (state.appMode === "groups" && isFiltering) {
+            focusGroupModeCamera(selectedGroup.id, 320);
+          } else {
+            setGroupMapFilter(selectedGroup.id);
+          }
         });
       }
       document.getElementById("btn-group-edit-cur").addEventListener("click", () => {
@@ -3319,6 +3586,12 @@
     el.drawerBody.querySelectorAll(".group-card").forEach((card) => {
       card.addEventListener("click", () => {
         state.selectedGroupId = card.dataset.gid;
+        if (state.appMode === "groups") {
+          state.activeGroupMapFilterId = card.dataset.gid;
+          renderGroupModeBar();
+          focusGroupModeCamera(card.dataset.gid, 340);
+          scheduleRender();
+        }
         renderGroupsDrawer();
       });
     });
@@ -3481,13 +3754,15 @@
         } else {
           state.groups = [];
           state.selectedGroupId = null;
+          state.activeGroupMapFilterId = null;
           state.mergedCloudFavsUid = null;
           state.myCommunityAtts = [];
           invalidateAttractionCache();
-          setGroupMapFilter(null);
+          updateGroupFilterBanner();
           updateGroupsCount();
         }
-        if (state.mode === "groups") renderGroupsDrawer();
+        if (state.appMode === "groups") renderGroupModeBar();
+        if (state.mode === "groups" || state.appMode === "groups") renderGroupsDrawer();
         else if (state.mode === "prefecture") renderDrawerCards();
         else if (state.mode === "favorites") renderFavoritesDrawer();
         if (state.activeDetailId) updateDetailGroupButton(state.activeDetailId);
@@ -3501,6 +3776,7 @@
           state.activeGroupMapFilterId = null;
         }
         updateGroupFilterBanner();
+        if (state.appMode === "groups") renderGroupModeBar();
         if (!el.drawer.classList.contains("closed")) {
           if (state.mode === "groups") renderGroupsDrawer();
           else if (state.appMode === "railway" && state.selectedRailStationIdx != null) renderRailwayDrawer();
@@ -5861,24 +6137,29 @@
   }
 
   async function setAppMode(nextMode) {
-    const mode = nextMode === "railway" ? "railway" : "attractions";
+    const mode = nextMode === "railway" ? "railway" : (nextMode === "groups" ? "groups" : "attractions");
     if (state.appMode === mode && (mode !== "railway" || state.railLoaded)) return;
     state.appMode = mode;
     state.hoverTarget = null;
     hideTooltip();
 
     const isRail = mode === "railway";
+    const isGroups = mode === "groups";
     el.app.classList.toggle("mode-railway", isRail);
+    el.app.classList.toggle("mode-groups", isGroups);
     document.querySelectorAll(".mode-tab").forEach((btn) => {
       const act = btn.dataset.appMode === mode;
       btn.classList.toggle("active", act);
       btn.setAttribute("aria-selected", act ? "true" : "false");
     });
 
-    if (el.regionBar) el.regionBar.classList.toggle("hidden", isRail);
+    if (el.regionBar) el.regionBar.classList.toggle("hidden", isRail || isGroups);
     if (el.railFilterBar) el.railFilterBar.classList.toggle("hidden", !isRail);
+    if (el.groupModeBar) el.groupModeBar.classList.toggle("hidden", !isGroups);
     if (el.btnRailList) el.btnRailList.classList.toggle("hidden", !isRail);
     if (el.btnRailRoute) el.btnRailRoute.classList.toggle("hidden", !isRail);
+    if (el.btnGroupList) el.btnGroupList.classList.toggle("hidden", !isGroups);
+    if (el.groupFilterBanner) el.groupFilterBanner.classList.add("hidden");
     if (el.searchDropdown) el.searchDropdown.classList.add("hidden");
     if (el.searchInput) {
       el.searchInput.value = "";
@@ -5892,7 +6173,6 @@
       el.btnFavorites.classList.remove("active");
       if (el.btnGroups) el.btnGroups.classList.remove("active");
       el.app.classList.remove("in-subview");
-      if (el.groupFilterBanner) el.groupFilterBanner.classList.add("hidden");
 
       await ensureRailwayDataLoaded();
       if (state.appMode !== "railway") return;
@@ -5909,8 +6189,28 @@
         resetToJapanCamera(300);
       }
       scheduleRender();
+    } else if (isGroups) {
+      el.btnBackJapan.classList.add("hidden");
+      el.btnToggleIslands.classList.add("hidden");
+      el.btnFavorites.classList.remove("active");
+      if (el.btnGroups) el.btnGroups.classList.add("active");
+      el.app.classList.remove("in-subview");
+
+      if (state.showRailsLayer && !state.railLoaded && !state.railLoading) {
+        ensureRailwayDataLoaded({ silent: true }).then(() => {
+          if (state.appMode === "groups") scheduleRender();
+        });
+      }
+
+      renderGroupModeBar();
+      renderGroupsDrawer();
+      if (isMobileViewport()) setMobileSheetState("peek");
+      el.mapHintText.textContent = state.user ? t("groups.modeHint") : t("groups.modeHintSignIn");
+      focusGroupModeCamera(state.activeGroupMapFilterId, 340);
+      updateBreadcrumb();
+      scheduleRender();
     } else {
-      updateGroupFilterBanner();
+      if (el.btnGroups) el.btnGroups.classList.remove("active");
       if (state.mode === "prefecture" && state.selectedPrefCode) {
         el.app.classList.add("in-subview");
         el.regionBar.classList.add("fade-out");
@@ -6114,6 +6414,13 @@
         updateBreadcrumb();
         updateRailHintText();
         resetToJapanCamera();
+      } else if (state.appMode === "groups") {
+        state.selectedGroupId = null;
+        state.activeGroupMapFilterId = null;
+        renderGroupModeBar();
+        renderGroupsDrawer();
+        focusGroupModeCamera(null, 320);
+        scheduleRender();
       } else {
         returnToJapan();
       }
@@ -6141,6 +6448,14 @@
     }
     if (el.btnRailRoute) {
       el.btnRailRoute.addEventListener("click", () => openRailRoutePlanner());
+    }
+    if (el.btnGroupList) {
+      el.btnGroupList.addEventListener("click", () => {
+        if (state.appMode !== "groups") return;
+        openDrawer();
+        renderGroupsDrawer();
+        scheduleRender();
+      });
     }
     document.querySelectorAll(".lang-opt").forEach((btn) => {
       btn.addEventListener("click", () => switchLanguage(btn.dataset.langOpt));
@@ -6251,7 +6566,11 @@
       zoomAroundPoint(0.68, (stageWidth - insets.right) / 2, insets.top + (stageHeight - insets.top - insets.bottom) / 2, true);
     });
     el.btnZoomReset.addEventListener("click", () => {
-      if (state.mode === "prefecture" && state.selectedPrefCode) {
+      if (state.appMode === "groups") {
+        focusGroupModeCamera(state.activeGroupMapFilterId, 340);
+      } else if (state.appMode === "railway") {
+        resetToJapanCamera(320);
+      } else if (state.mode === "prefecture" && state.selectedPrefCode) {
         focusPrefectureCamera(state.selectedPrefCode);
       } else {
         setRegionFilter("all");
@@ -6263,6 +6582,10 @@
     });
 
     el.btnDrawerClose.addEventListener("click", () => {
+      if (state.appMode === "groups") {
+        closeDrawer();
+        return;
+      }
       if (state.mode === "favorites" || state.mode === "groups") {
         if (state.selectedPrefCode) {
           state.mode = "prefecture";
@@ -6281,19 +6604,11 @@
 
     if (el.btnGroups) {
       el.btnGroups.addEventListener("click", () => {
-        if (state.mode === "groups") {
-          if (state.selectedPrefCode) {
-            state.mode = "prefecture";
-            el.btnGroups.classList.remove("active");
-            renderPrefectureDrawer();
-            updateBreadcrumb();
-            scheduleRender();
-          } else {
-            returnToJapan();
-          }
-        } else {
-          state.selectedGroupId = null;
+        if (state.appMode === "groups") {
+          openDrawer();
           renderGroupsDrawer();
+        } else {
+          setAppMode("groups");
         }
       });
     }
@@ -6316,7 +6631,7 @@
       el.btnAuthOpenGroups.addEventListener("click", () => {
         el.authDropdown.classList.add("hidden");
         state.selectedGroupId = null;
-        renderGroupsDrawer();
+        setAppMode("groups");
       });
     }
     if (el.btnAuthFeedback) {

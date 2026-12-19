@@ -18,7 +18,7 @@
         </div>
       </div>
 
-      <!-- Parallel Mode Switcher: Regions Mode <-> Railway Mode -->
+      <!-- Parallel Mode Switcher: Regions Mode <-> Railway Mode <-> Group Mode -->
       <div class="mode-switcher" id="mode-switcher" role="tablist" aria-label="Mode Switcher">
         <button type="button" class="mode-tab active" data-app-mode="attractions" role="tab" aria-selected="true">
           <span class="mode-tab-icon" aria-hidden="true">🗾</span>
@@ -29,6 +29,11 @@
           <span class="mode-tab-icon" aria-hidden="true">🚅</span>
           <span class="mode-tab-full" data-i18n="modes.railway">鐵路模式</span>
           <span class="mode-tab-short" data-i18n="modes.railwayShort">鐵路</span>
+        </button>
+        <button type="button" class="mode-tab" data-app-mode="groups" role="tab" aria-selected="false">
+          <span class="mode-tab-icon" aria-hidden="true">📁</span>
+          <span class="mode-tab-full" data-i18n="modes.groups">群組模式</span>
+          <span class="mode-tab-short" data-i18n="modes.groupsShort">群組</span>
         </button>
       </div>
 
@@ -195,6 +200,9 @@
       <button type="button" class="rail-chip" data-rail-cat="tram"><i class="rdot rdot-tram"></i><span data-i18n="rail.filterTram">路面・單軌・纜車</span></button>
     </div>
 
+    <!-- Group Mode Quick Switcher Bar (Visible in Group Mode) -->
+    <div class="group-mode-bar hidden" id="group-mode-bar"></div>
+
     <!-- Active Group Map Filter Banner -->
     <div class="group-filter-banner hidden" id="group-filter-banner">
       <span class="gfb-dot" id="gfb-dot"></span>
@@ -232,6 +240,10 @@
         <button class="ctrl-btn hidden" id="btn-rail-route" title="路線規劃">
           <span>🧭</span>
           <span data-i18n="rail.routeBtn">路線規劃</span>
+        </button>
+        <button class="ctrl-btn hidden" id="btn-group-list" title="群組清單">
+          <span>📁</span>
+          <span data-i18n="groups.openListBtn">群組清單</span>
         </button>
         <button class="ctrl-btn hidden" id="btn-toggle-islands" title="切換本島聚焦 / 含離島全景" data-i18n-title="map.toggleIslandsTitle">
           <span data-i18n="map.includeIslands">含離島全景</span>
