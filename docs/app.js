@@ -1251,6 +1251,7 @@
     }
 
     const isPrefMode = state.mode === "prefecture" && state.selectedPrefCode;
+    const hasLasso = Boolean(state.lassoPath2d);
     const hover = state.hoverTarget;
     const viewMinX = -tx / k;
     const viewMinY = -ty / k;
@@ -1266,7 +1267,14 @@
       const isSelected = isPrefMode && item.code === state.selectedPrefCode;
       const isHovered = hover && hover.type === "pref" && hover.code === item.code;
 
-      if (isPrefMode) {
+      if (hasLasso && !isPrefMode) {
+        // Ultra-clean minimalist light ivory basemap whenever a custom Lasso region is active!
+        ctx.fillStyle = isHovered ? "#efe9dc" : "#f5f2eb";
+        ctx.fill(item.path2d);
+        ctx.strokeStyle = "#d6d1c4";
+        ctx.lineWidth = 0.85 / k;
+        ctx.stroke(item.path2d);
+      } else if (isPrefMode) {
         if (isSelected) {
           ctx.fillStyle = "#faf7f1";
           ctx.fill(item.path2d);
@@ -1299,7 +1307,7 @@
     }
 
     // Re-stroke hovered prefecture on top in nationwide mode so its vermilion border is crisp
-    if (!isPrefMode && hover && hover.type === "pref") {
+    if (!isPrefMode && !hasLasso && hover && hover.type === "pref") {
       const hItem = state.prefItemByCode.get(hover.code);
       if (hItem) {
         ctx.strokeStyle = "#c84b31";
@@ -1414,17 +1422,19 @@
           ? !state.selectedPrefCodes.has(item.code)
           : (state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion);
         const labelTxt = prefShortName(item.meta);
-        ctx.globalAlpha = dimmed ? 0.22 : 0.92;
-        ctx.lineWidth = 3;
+        ctx.globalAlpha = hasLasso ? 0.36 : (dimmed ? 0.22 : 0.92);
+        ctx.lineWidth = hasLasso ? 2.5 : 3;
         ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
         ctx.strokeText(labelTxt, sx, sy);
-        ctx.fillStyle = "#1b2d42";
+        ctx.fillStyle = hasLasso ? "#4b6075" : "#1b2d42";
         ctx.fillText(labelTxt, sx, sy);
       }
       ctx.globalAlpha = 1;
 
-      // Okinawa cartographic inset box
-      drawOkinawaInset(hover && hover.type === "inset");
+      // Okinawa cartographic inset box (hidden when zoomed into a custom Lasso region)
+      if (!hasLasso || k < 2.2) {
+        drawOkinawaInset(hover && hover.type === "inset", hasLasso);
+      }
     } else {
       // Draw district stations inside selected sub-district(s) as part of Spots layer!
       if (state.showSpotsLayer && state.railLoaded && state.selectedMuniCodes.size > 0 && k >= 6 && state.railStationGrid) {
@@ -2287,10 +2297,12 @@
     const viewMaxX = (stageWidth - tx) / k;
     const viewMaxY = (stageHeight - ty) / k;
 
-    // 2. Map-space tinted interior + strictly clipped operating railways inside the lasso!
+    // 2. Map-space clean light highlight interior + strictly clipped operating railways inside the lasso!
     ctx.save();
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
-    ctx.fillStyle = "rgba(29, 122, 101, 0.08)";
+    ctx.fillStyle = "rgba(255, 254, 250, 0.42)";
+    ctx.fill(path);
+    ctx.fillStyle = "rgba(29, 122, 101, 0.05)";
     ctx.fill(path);
 
     if (state.showRailsLayer && state.railLoaded && state.lassoResults && state.lassoResults.lines.length) {
@@ -5672,8 +5684,8 @@
     railLoadPromise = (async () => {
       try {
         const [linesPayload, stationsArr] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1797687716").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1797687716").then((r) => r.json()),
+          fetch("./data/rail_lines.json?v=1797688516").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797688516").then((r) => r.json()),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -8826,8 +8838,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797687716").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797687716").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797688516").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797688516").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 
