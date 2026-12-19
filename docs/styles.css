@@ -4526,6 +4526,57 @@ button, input, textarea, select {
   color: #0052a5;
   text-decoration: underline;
 }
+.admin-kpi-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-weight: 600;
+  margin-top: 3px;
+}
+.admin-kpi-val.emerald {
+  color: #1d7a65;
+}
+.admin-traffic-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid rgba(27, 45, 66, 0.1);
+}
+.admin-traffic-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.admin-traffic-date {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+  font-family: ui-monospace, Consolas, monospace;
+}
+.admin-traffic-num {
+  font-size: 14px;
+  font-weight: 800;
+  color: #1d7a65;
+}
+.admin-traffic-bar-bg {
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(27, 45, 66, 0.08);
+  overflow: hidden;
+}
+.admin-traffic-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #1d7a65, #2980b9);
+}
+.admin-traffic-meta {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
 @media (max-width: 900px) {
   .map-action-banner {
     top: 98px;

@@ -5361,10 +5361,16 @@
       el.adminBody.innerHTML = `<div class="auth-error-box">${escapeHtml(t("admin.loadError", { msg: state.adminError }))}</div>`;
       return;
     }
-    const data = state.adminData || { users: [], feedbacks: [], communityAttractions: [] };
+    const data = state.adminData || { users: [], feedbacks: [], communityAttractions: [], dailyTraffic: [] };
     const users = data.users || [];
     const feedbacks = data.feedbacks || [];
     const submissions = data.communityAttractions || [];
+    const dailyTraffic = data.dailyTraffic || [];
+    const todayKey = data.todayKey || "";
+    const todayRow = dailyTraffic.find((r) => r.dateKey === todayKey) || { visits: 0, uniqueVisitors: 0, guestVisits: 0, signedInVisits: 0 };
+    const totalUnique = dailyTraffic.reduce((sum, r) => sum + (r.uniqueVisitors || 0), 0);
+    const totalVisits = dailyTraffic.reduce((sum, r) => sum + (r.visits || 0), 0);
+    const totalGuests = dailyTraffic.reduce((sum, r) => sum + (r.guestVisits || 0), 0);
     const pendingSubsCount = submissions.filter((s) => s.status === "pending").length;
 
     const now = Date.now();
@@ -5378,20 +5384,24 @@
     const kpiHtml = `
       <div class="admin-kpi-grid">
         <div class="admin-kpi-card">
-          <div class="admin-kpi-label">${escapeHtml(t("admin.statTotalUsers"))}</div>
-          <div class="admin-kpi-val">${users.length}</div>
+          <div class="admin-kpi-label">${escapeHtml(t("admin.statTodayVisitors"))}</div>
+          <div class="admin-kpi-val emerald">${todayRow.uniqueVisitors}</div>
+          <div class="admin-kpi-sub">${escapeHtml(t("admin.statVisitorSub", { v: todayRow.visits, g: todayRow.guestVisits }))}</div>
         </div>
         <div class="admin-kpi-card">
-          <div class="admin-kpi-label">${escapeHtml(t("admin.statActive7d"))}</div>
-          <div class="admin-kpi-val">${active7d}</div>
+          <div class="admin-kpi-label">${escapeHtml(t("admin.statTotalVisitors"))}</div>
+          <div class="admin-kpi-val emerald">${totalUnique}</div>
+          <div class="admin-kpi-sub">${escapeHtml(t("admin.statVisitorSub", { v: totalVisits, g: totalGuests }))}</div>
+        </div>
+        <div class="admin-kpi-card">
+          <div class="admin-kpi-label">${escapeHtml(t("admin.statTotalUsers"))}</div>
+          <div class="admin-kpi-val">${users.length}</div>
+          <div class="admin-kpi-sub">${escapeHtml(t("admin.statActive7d"))}: ${active7d}</div>
         </div>
         <div class="admin-kpi-card">
           <div class="admin-kpi-label">${escapeHtml(t("admin.statTotalFb"))}</div>
           <div class="admin-kpi-val accent">${feedbacks.length}${openCount ? ` <span style="font-size:13px;font-weight:700">(${openCount} ${escapeHtml(t("admin.statusOpen"))})</span>` : ""}</div>
-        </div>
-        <div class="admin-kpi-card">
-          <div class="admin-kpi-label">${escapeHtml(t("admin.statAvgRating"))}</div>
-          <div class="admin-kpi-val star">★ ${escapeHtml(avgRating)}</div>
+          <div class="admin-kpi-sub">★ ${escapeHtml(avgRating)}</div>
         </div>
       </div>
     `;
@@ -5417,7 +5427,32 @@
         : "";
 
     let listHtml = "";
-    if (state.adminTab === "submissions") {
+    if (state.adminTab === "traffic") {
+      if (!dailyTraffic.length) {
+        listHtml = `<div class="guide-card"><div class="guide-icon">📈</div><p>${escapeHtml(t("admin.trafficEmpty"))}</p></div>`;
+      } else {
+        const recent = dailyTraffic.slice(0, 30);
+        const maxVal = Math.max(1, ...recent.map((r) => Math.max(r.uniqueVisitors, r.visits)));
+        listHtml = `
+          <div class="admin-list">
+            ${recent.map((r) => {
+              const pct = Math.max(4, Math.round((r.visits / maxVal) * 100));
+              const isToday = r.dateKey === todayKey;
+              return `
+                <div class="admin-traffic-row">
+                  <div class="admin-traffic-top">
+                    <span class="admin-traffic-date">${escapeHtml(r.dateKey)}${isToday ? " · TODAY" : ""}</span>
+                    <span class="admin-traffic-num">👀 ${r.uniqueVisitors}</span>
+                  </div>
+                  <div class="admin-traffic-bar-bg"><div class="admin-traffic-bar-fill" style="width:${pct}%"></div></div>
+                  <div class="admin-traffic-meta">${escapeHtml(t("admin.trafficRowMeta", { v: r.visits, g: r.guestVisits, s: r.signedInVisits }))}</div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+      }
+    } else if (state.adminTab === "submissions") {
       const filteredSubs = submissions.filter((s) => state.adminSubStatusFilter === "all" || s.status === state.adminSubStatusFilter);
       if (!filteredSubs.length) {
         listHtml = `<div class="guide-card"><div class="guide-icon">📍</div><p>${escapeHtml(t("admin.subEmpty"))}</p></div>`;
@@ -5534,6 +5569,7 @@
       ${kpiHtml}
       <div class="admin-tabs-bar">
         <div class="admin-tabs">
+          <button type="button" class="admin-tab-btn${state.adminTab === "traffic" ? " active" : ""}" data-admin-tab="traffic">${escapeHtml(t("admin.tabTraffic", { n: dailyTraffic.length }))}</button>
           <button type="button" class="admin-tab-btn${state.adminTab === "feedback" ? " active" : ""}" data-admin-tab="feedback">${escapeHtml(t("admin.tabFeedback", { n: feedbacks.length }))}</button>
           <button type="button" class="admin-tab-btn${state.adminTab === "submissions" ? " active" : ""}" data-admin-tab="submissions">${escapeHtml(t("admin.tabSubmissions", { n: pendingSubsCount || submissions.length }))}</button>
           <button type="button" class="admin-tab-btn${state.adminTab === "users" ? " active" : ""}" data-admin-tab="users">${escapeHtml(t("admin.tabUsers", { n: users.length }))}</button>
@@ -5684,8 +5720,8 @@
     railLoadPromise = (async () => {
       try {
         const [linesPayload, stationsArr] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1797688516").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1797688516").then((r) => r.json()),
+          fetch("./data/rail_lines.json?v=1797689992").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797689992").then((r) => r.json()),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -8838,8 +8874,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797688516").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797688516").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797689992").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797689992").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

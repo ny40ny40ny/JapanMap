@@ -23,6 +23,7 @@ import {
   orderBy,
   limit,
   serverTimestamp,
+  increment,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const ADMIN_EMAIL_SHA256 = "0c4dee1c707db72a57fa60afd24da1ef6755206fcb3293ad28782e2c85a95b6e";
@@ -89,6 +90,7 @@ const GROUP_COLORS = [
 let currentUser = null;
 let authInitialized = false;
 let isAdminCached = false;
+let visitTrackedThisLoad = false;
 let groupsUnsub = null;
 let userDocUnsub = null;
 let currentGroups = [];
@@ -191,10 +193,64 @@ function attachUserListeners(uid) {
   );
 }
 
+function getTaipeiDateKey() {
+  // Consistent Asia/Taipei (UTC+8) YYYY-MM-DD key for daily traffic rollup
+  const d = new Date(Date.now() + 8 * 3600 * 1000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+async function trackPageVisit(user) {
+  if (visitTrackedThisLoad) return;
+  const host = (window.location && window.location.hostname) || "";
+  if (host === "127.0.0.1" || host === "localhost") return;
+  if (user && user.email) {
+    const digest = await sha256Hex(user.email.trim().toLowerCase()).catch(() => "");
+    if (digest === ADMIN_EMAIL_SHA256) return;
+  }
+  visitTrackedThisLoad = true;
+
+  // Deduplicate rapid page refreshes (at most 1 visit write per 30 minutes per tab session)
+  const now = Date.now();
+  try {
+    const lastTs = Number(sessionStorage.getItem("jm_visit_ts_v1") || 0);
+    if (now - lastTs < 30 * 60 * 1000) return;
+    sessionStorage.setItem("jm_visit_ts_v1", String(now));
+  } catch (_) {}
+
+  const dateKey = getTaipeiDateKey();
+  let isUniqueToday = true;
+  try {
+    const prevDay = localStorage.getItem("jm_unique_day_v1") || "";
+    if (prevDay === dateKey) isUniqueToday = false;
+    else localStorage.setItem("jm_unique_day_v1", dateKey);
+  } catch (_) {}
+
+  const isGuest = !user;
+  try {
+    await setDoc(
+      doc(db, "analyticsDaily", dateKey),
+      {
+        visits: increment(1),
+        uniqueVisitors: increment(isUniqueToday ? 1 : 0),
+        guestVisits: increment(isGuest ? 1 : 0),
+        signedInVisits: increment(isGuest ? 0 : 1),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (_) {
+    // Never interrupt browsing if offline or quota reached
+  }
+}
+
 onAuthStateChanged(auth, (user) => {
   authInitialized = true;
   currentUser = normalizeUser(user);
   isAdminCached = false;
+  trackPageVisit(currentUser);
   if (currentUser) {
     attachUserListeners(currentUser.uid);
     const emailLower = (currentUser.email || "").trim().toLowerCase();
@@ -419,10 +475,11 @@ async function updateCommunityAttractionStatus(docId, status) {
 
 async function fetchAdminDashboardData() {
   if (!isAdminUser()) throw new Error("NOT_ADMIN");
-  const [usersSnap, fbSnap, commSnap] = await Promise.all([
+  const [usersSnap, fbSnap, commSnap, trafficSnap] = await Promise.all([
     getDocs(collection(db, "users")),
     getDocs(query(collection(db, "feedback"), orderBy("createdAt", "desc"), limit(300))),
     getDocs(query(collection(db, "communityAttractions"), orderBy("createdAt", "desc"), limit(300))),
+    getDocs(collection(db, "analyticsDaily")).catch(() => null),
   ]);
 
   const users = [];
@@ -468,7 +525,22 @@ async function fetchAdminDashboardData() {
     communityAttractions.push(item);
   });
 
-  return { users, feedbacks, communityAttractions };
+  const dailyTraffic = [];
+  if (trafficSnap) {
+    trafficSnap.forEach((d) => {
+      const data = d.data() || {};
+      dailyTraffic.push({
+        dateKey: d.id,
+        visits: Number(data.visits) || 0,
+        uniqueVisitors: Number(data.uniqueVisitors) || 0,
+        guestVisits: Number(data.guestVisits) || 0,
+        signedInVisits: Number(data.signedInVisits) || 0,
+      });
+    });
+    dailyTraffic.sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+  }
+
+  return { users, feedbacks, communityAttractions, dailyTraffic, todayKey: getTaipeiDateKey() };
 }
 
 async function updateFeedbackStatus(feedbackId, status) {

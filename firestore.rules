@@ -94,6 +94,19 @@ rules_version = '2';
 //   - createdAt: timestamp (required, immutable)
 //   - reviewedAt: timestamp (optional, Admin update only)
 //
+// Collection: analyticsDaily
+// Document ID: {dateKey} (strict YYYY-MM-DD format matching ^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$)
+// Access:
+//   - read, delete: verified Admin ONLY (never readable or deletable by unauthenticated or regular users)
+//   - create: any visitor (authenticated or unauthenticated) with strict initial counter values (visits == 1) and server timestamp
+//   - update: any visitor (authenticated or unauthenticated) with strict atomic +1 visit increment and server timestamp
+// Fields:
+//   - visits: int (required, 1 on create, +1 on update) - total daily visit count
+//   - uniqueVisitors: int (required, 0 or 1 on create, +0 or +1 on update) - daily unique visitor count
+//   - guestVisits: int (required, 0 or 1 on create, +0 or +1 on update) - unauthenticated visit count
+//   - signedInVisits: int (required, 0 or 1 on create, +0 or +1 on update) - signed-in visit count (guestVisits + signedInVisits delta == 1)
+//   - updatedAt: timestamp (required, == request.time) - server timestamp of last increment
+//
 // All other collections and subcollections are explicitly denied.
 // ===============================================================
 
@@ -255,6 +268,13 @@ service cloud.firestore {
     // Ensure immutable fields have not changed on update
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate strict YYYY-MM-DD dateKey format (2020-01-01 through 2099-12-31)
+    function isValidAnalyticsDateKey(dateKey) {
+      return dateKey is string &&
+        dateKey.size() == 10 &&
+        dateKey.matches('^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
     }
 
     // ===============================================================
@@ -517,6 +537,60 @@ service cloud.firestore {
         ]);
     }
 
+    // Validate shared analyticsDaily/{dateKey} schema (exact 5 required fields & server timestamp)
+    function isValidAnalyticsDailySchema(data) {
+      return hasOnlyAllowedFields(data, [
+          'visits',
+          'uniqueVisitors',
+          'guestVisits',
+          'signedInVisits',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'visits',
+          'uniqueVisitors',
+          'guestVisits',
+          'signedInVisits',
+          'updatedAt'
+        ]) &&
+        data.visits is int &&
+        data.uniqueVisitors is int &&
+        data.guestVisits is int &&
+        data.signedInVisits is int &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Validate analyticsDaily/{dateKey} on initial daily counter create
+    function isValidAnalyticsDailyCreate(dateKey, data) {
+      return isValidAnalyticsDateKey(dateKey) &&
+        isValidAnalyticsDailySchema(data) &&
+        data.visits == 1 &&
+        (data.uniqueVisitors == 0 || data.uniqueVisitors == 1) &&
+        (data.guestVisits == 0 || data.guestVisits == 1) &&
+        (data.signedInVisits == 0 || data.signedInVisits == 1) &&
+        (data.guestVisits + data.signedInVisits == 1);
+    }
+
+    // Validate analyticsDaily/{dateKey} on atomic counter increment update
+    function isValidAnalyticsDailyUpdate(dateKey, data) {
+      return isValidAnalyticsDateKey(dateKey) &&
+        isValidAnalyticsDailySchema(data) &&
+        resource.data.visits is int &&
+        resource.data.uniqueVisitors is int &&
+        resource.data.guestVisits is int &&
+        resource.data.signedInVisits is int &&
+        data.visits == resource.data.visits + 1 &&
+        (data.uniqueVisitors == resource.data.uniqueVisitors ||
+         data.uniqueVisitors == resource.data.uniqueVisitors + 1) &&
+        (data.guestVisits == resource.data.guestVisits ||
+         data.guestVisits == resource.data.guestVisits + 1) &&
+        (data.signedInVisits == resource.data.signedInVisits ||
+         data.signedInVisits == resource.data.signedInVisits + 1) &&
+        ((data.guestVisits - resource.data.guestVisits) +
+         (data.signedInVisits - resource.data.signedInVisits) == 1);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -581,6 +655,17 @@ service cloud.firestore {
       // Verified Admin or the authenticated author can delete the attraction
       allow delete: if isAdmin() ||
         (isAuthenticated() && resource.data.authorUid == request.auth.uid);
+    }
+
+    match /analyticsDaily/{dateKey} {
+      // Privacy-friendly daily traffic rollups: ONLY verified Admin can read/list or delete
+      allow read, delete: if isAdmin();
+
+      // Any visitor (authenticated or unauthenticated) may create today's daily counter with strict initial values
+      allow create: if isValidAnalyticsDailyCreate(dateKey, request.resource.data);
+
+      // Any visitor (authenticated or unauthenticated) may atomically increment an existing daily counter by +1
+      allow update: if isValidAnalyticsDailyUpdate(dateKey, request.resource.data);
     }
 
     // Explicit default deny for all other documents and subcollections
