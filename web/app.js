@@ -3972,7 +3972,7 @@
     return `
       <div class="attraction-card${isBatchSel ? " batch-selected" : ""}" data-aid="${escapeHtml(att.id)}">
         <div class="card-media">
-          ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(aName)}" loading="lazy" decoding="async" />` : `<div class="card-placeholder">🗾</div>`}
+          ${cover ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(aName)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : `<div class="card-placeholder">🗾</div>`}
           <div class="card-top-badges">
             <span class="cat-badge">${escapeHtml(aCat)}</span>
             <div class="card-action-btns">
@@ -4128,7 +4128,7 @@
       .map(
         (src, idx) => `
           <div class="gallery-tile" data-idx="${idx}">
-            <img src="${escapeHtml(src)}" alt="${escapeHtml(aName)} ${idx + 1}" loading="lazy" decoding="async" />
+            <img src="${escapeHtml(src)}" alt="${escapeHtml(aName)} ${idx + 1}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />
             <span class="gallery-tile-index">${escapeHtml(idx === 0 ? t("detail.coverLabel") : t("detail.photoLabel", { n: idx + 1 }))}</span>
           </div>
         `
@@ -4180,7 +4180,7 @@
     el.lbCounter.textContent = `${state.lbIndex + 1} / ${state.lbImages.length}`;
 
     el.lbThumbs.innerHTML = state.lbImages
-      .map((u, i) => `<img class="lb-thumb${i === state.lbIndex ? " active" : ""}" src="${escapeHtml(u)}" data-idx="${i}" alt="" />`)
+      .map((u, i) => `<img class="lb-thumb${i === state.lbIndex ? " active" : ""}" src="${escapeHtml(u)}" data-idx="${i}" alt="" referrerpolicy="no-referrer" />`)
       .join("");
 
     el.lbThumbs.querySelectorAll(".lb-thumb").forEach((img) => {
@@ -4562,8 +4562,9 @@
     if (user) {
       el.btnAuthSignIn.classList.add("hidden");
       el.btnAuthProfile.classList.remove("hidden");
+      const initCh = escapeHtml((user.displayName || user.email || "G").slice(0, 1).toUpperCase());
       const fallbackAvatar = "data:image/svg+xml," + encodeURIComponent(
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="20" fill="#24476e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="18" font-family="sans-serif">${(user.displayName || user.email || "G").slice(0, 1).toUpperCase()}</text></svg>`
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="20" fill="#24476e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="18" font-family="sans-serif">${initCh}</text></svg>`
       );
       const photo = user.photoURL || fallbackAvatar;
       el.authAvatar.src = photo;
@@ -5352,10 +5353,10 @@
               const stClass = s.status === "pending" ? " pending" : s.status === "rejected" ? " rejected" : "";
               const stText = s.status === "pending" ? t("admin.subPending") : s.status === "approved" ? t("admin.subApproved") : t("admin.subRejected");
               const thumbsHtml = (s.images || []).length
-                ? `<div class="admin-sub-thumbs">${s.images.map((u, idx) => `<img src="${escapeHtml(u)}" data-sub-lb-id="${escapeHtml(s.docId)}" data-sub-lb-idx="${idx}" alt="" />`).join("")}</div>`
+                ? `<div class="admin-sub-thumbs">${s.images.map((u, idx) => `<img src="${escapeHtml(u)}" data-sub-lb-id="${escapeHtml(s.docId)}" data-sub-lb-idx="${idx}" alt="" referrerpolicy="no-referrer" />`).join("")}</div>`
                 : "";
               const gpsHtml = (typeof s.lat === "number" && typeof s.lon === "number")
-                ? `<div class="admin-sub-gps">📍 ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)} · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.lat},${s.lon}`)}" target="_blank" rel="noopener">Google Maps ↗</a></div>`
+                ? `<div class="admin-sub-gps">📍 ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)} · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.lat},${s.lon}`)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a></div>`
                 : "";
               return `
                 <div class="admin-fb-card">
@@ -5391,7 +5392,7 @@
           <div class="admin-list">
             ${filteredFb.map((f) => {
               const stars = "★".repeat(f.rating || 0) + "☆".repeat(Math.max(0, 5 - (f.rating || 0)));
-              const avatar = f.photoURL || "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="18" fill="#24476e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="15" font-family="sans-serif">${(f.displayName || f.email || "U").slice(0, 1).toUpperCase()}</text></svg>`);
+              const avatar = f.photoURL || "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="18" fill="#24476e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="15" font-family="sans-serif">${escapeHtml((f.displayName || f.email || "U").slice(0, 1).toUpperCase())}</text></svg>`);
               return `
                 <div class="admin-fb-card">
                   <div class="admin-fb-head">
@@ -5430,7 +5431,7 @@
         listHtml = `
           <div class="admin-list">
             ${users.map((u) => {
-              const avatar = u.photoURL || "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="18" fill="#24476e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="15" font-family="sans-serif">${(u.displayName || u.email || "U").slice(0, 1).toUpperCase()}</text></svg>`);
+              const avatar = u.photoURL || "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><rect width="36" height="36" rx="18" fill="#24476e"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fff" font-size="15" font-family="sans-serif">${escapeHtml((u.displayName || u.email || "U").slice(0, 1).toUpperCase())}</text></svg>`);
               return `
                 <div class="admin-user-card">
                   <div class="admin-user-row">

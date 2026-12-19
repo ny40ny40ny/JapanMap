@@ -25,7 +25,40 @@ import {
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-const ADMIN_EMAIL = "ny40ny40ny@gmail.com";
+const ADMIN_EMAIL_SHA256 = "0c4dee1c707db72a57fa60afd24da1ef6755206fcb3293ad28782e2c85a95b6e";
+const SUBMIT_COOLDOWN_MS = 20000;
+const lastSubmitAt = new Map();
+
+function enforceSubmitCooldown(bucketKey, cooldownMs = SUBMIT_COOLDOWN_MS) {
+  const now = Date.now();
+  let prev = lastSubmitAt.get(bucketKey) || 0;
+  try {
+    const stored = Number(sessionStorage.getItem(`jm_cd_${bucketKey}`) || 0);
+    if (stored > prev) prev = stored;
+  } catch (_) {}
+  const remainMs = cooldownMs - (now - prev);
+  if (remainMs > 0) {
+    const secs = Math.max(1, Math.ceil(remainMs / 1000));
+    throw new Error(`送出過於頻繁，請於 ${secs} 秒後再試（Please wait ${secs}s）。`);
+  }
+}
+
+function markSubmitCooldown(bucketKey) {
+  const now = Date.now();
+  lastSubmitAt.set(bucketKey, now);
+  try {
+    sessionStorage.setItem(`jm_cd_${bucketKey}`, String(now));
+  } catch (_) {}
+}
+
+async function sha256Hex(str) {
+  if (!window.crypto || !window.crypto.subtle) return "";
+  const data = new TextEncoder().encode(str);
+  const hashBuf = await window.crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(hashBuf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 const firebaseConfig = {
   apiKey: "AIzaSyAalu6dSo2GfZDcqZYo9cDSMJHbOXGx2jU",
@@ -55,6 +88,7 @@ const GROUP_COLORS = [
 
 let currentUser = null;
 let authInitialized = false;
+let isAdminCached = false;
 let groupsUnsub = null;
 let userDocUnsub = null;
 let currentGroups = [];
@@ -160,8 +194,25 @@ function attachUserListeners(uid) {
 onAuthStateChanged(auth, (user) => {
   authInitialized = true;
   currentUser = normalizeUser(user);
+  isAdminCached = false;
   if (currentUser) {
     attachUserListeners(currentUser.uid);
+    const emailLower = (currentUser.email || "").trim().toLowerCase();
+    if (emailLower) {
+      sha256Hex(emailLower)
+        .then((digest) => {
+          const match = digest === ADMIN_EMAIL_SHA256;
+          if (currentUser && (currentUser.email || "").trim().toLowerCase() === emailLower && match !== isAdminCached) {
+            isAdminCached = match;
+            authListeners.forEach((fn) => {
+              try {
+                fn(currentUser);
+              } catch (_) {}
+            });
+          }
+        })
+        .catch(() => {});
+    }
   } else {
     detachUserListeners();
     emitSync("idle");
@@ -175,7 +226,7 @@ onAuthStateChanged(auth, (user) => {
 
 function isInAppWebView() {
   const ua = navigator.userAgent || "";
-  return /\b(Line|FBAN|FBAV|Instagram|MicroMessenger|Weibo)\b/i.test(ua);
+  return /\b(Barcelona|Threads|Line|FBAN|FBAV|Instagram|MicroMessenger|Weibo)\b/i.test(ua);
 }
 
 async function signInWithGoogle() {
@@ -185,12 +236,13 @@ async function signInWithGoogle() {
 }
 
 async function signOutUser() {
+  isAdminCached = false;
   detachUserListeners();
   await signOut(auth);
 }
 
 function isAdminUser(user = currentUser) {
-  return Boolean(user && typeof user.email === "string" && user.email.toLowerCase() === ADMIN_EMAIL);
+  return Boolean(user && currentUser && user.uid === currentUser.uid && isAdminCached);
 }
 
 async function syncUserProfileAndFavorites(favoritesList, { recordLogin = false } = {}) {
@@ -223,6 +275,7 @@ async function syncUserProfileAndFavorites(favoritesList, { recordLogin = false 
 
 async function submitFeedback({ category, rating, message, pageContext = "" }) {
   if (!currentUser) throw new Error("NOT_SIGNED_IN");
+  enforceSubmitCooldown("feedback");
   const trimmed = String(message || "").trim().slice(0, 1000);
   if (trimmed.length < 2) throw new Error("EMPTY_MESSAGE");
   const allowedCats = new Set(["suggestion", "bug", "attraction", "railway", "other"]);
@@ -241,6 +294,7 @@ async function submitFeedback({ category, rating, message, pageContext = "" }) {
     status: "open",
     createdAt: serverTimestamp(),
   });
+  markSubmitCooldown("feedback");
   return ref.id;
 }
 
@@ -302,8 +356,11 @@ async function fetchMyCommunityAttractions() {
 
 async function submitCommunityAttraction(payload) {
   if (!currentUser) throw new Error("NOT_SIGNED_IN");
+  enforceSubmitCooldown("community");
   const cleanImages = Array.isArray(payload.images)
-    ? payload.images.filter((u) => typeof u === "string" && u.length <= 155000).slice(0, 3)
+    ? payload.images
+        .filter((u) => typeof u === "string" && u.startsWith("data:image/jpeg;base64,") && u.length >= 24 && u.length <= 155000)
+        .slice(0, 3)
     : [];
   const rawLat = typeof payload.lat === "number" ? payload.lat : Number(payload.lat);
   const rawLon = typeof payload.lon === "number" ? payload.lon : Number(payload.lon);
@@ -333,6 +390,7 @@ async function submitCommunityAttraction(payload) {
     createdAt: serverTimestamp(),
   };
   const ref = await addDoc(collection(db, "communityAttractions"), docData);
+  markSubmitCooldown("community");
   return {
     ...docData,
     id: `comm-${ref.id}`,
@@ -428,12 +486,17 @@ async function deleteFeedback(feedbackId) {
   await deleteDoc(doc(db, "feedback", feedbackId));
 }
 
+function sanitizeGroupColor(color) {
+  const s = String(color || "").trim();
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s : GROUP_COLORS[0];
+}
+
 async function createGroup({ name, note = "", color = GROUP_COLORS[0], attractionIds = [], stationIds = [] }) {
   if (!currentUser) throw new Error("NOT_SIGNED_IN");
   const trimmedName = String(name || "").trim().slice(0, 50);
   if (!trimmedName) throw new Error("EMPTY_NAME");
   const trimmedNote = String(note || "").trim().slice(0, 200);
-  const cleanColor = String(color || GROUP_COLORS[0]).slice(0, 24);
+  const cleanColor = sanitizeGroupColor(color);
   const cleanIds = Array.from(new Set((attractionIds || []).map(String))).slice(0, 250);
   const cleanStnIds = Array.from(new Set((stationIds || []).map((s) => String(s).slice(0, 120)))).slice(0, 250);
   emitSync("syncing");
@@ -455,7 +518,7 @@ async function updateGroup(groupId, { name, note = "", color = GROUP_COLORS[0] }
   const trimmedName = String(name || "").trim().slice(0, 50);
   if (!trimmedName) throw new Error("EMPTY_NAME");
   const trimmedNote = String(note || "").trim().slice(0, 200);
-  const cleanColor = String(color || GROUP_COLORS[0]).slice(0, 24);
+  const cleanColor = sanitizeGroupColor(color);
   emitSync("syncing");
   await updateDoc(doc(db, "users", currentUser.uid, "groups", groupId), {
     name: trimmedName,

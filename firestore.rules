@@ -37,7 +37,7 @@ rules_version = '2';
 // Fields:
 //   - name: string (required, trimmed size >= 1, size <= 50) - group title
 //   - note: string (optional, size <= 200) - user notes for the group
-//   - color: string (required, trimmed size >= 1, size <= 24) - group badge color
+//   - color: string (required, strict 6-digit hex color matching ^#[0-9a-fA-F]{6}$) - group badge color
 //   - attractionIds: list<string> (required, size <= 250) - attraction IDs in the group
 //   - stationIds: list<string> (optional, size <= 250) - saved railway station IDs in the group (e.g., stn:新宿@139.7003,35.6896)
 //   - createdAt: timestamp (required, immutable after create) - creation timestamp
@@ -86,10 +86,10 @@ rules_version = '2';
 //   - access: string (optional, immutable, size <= 200) - transit / access notes
 //   - bestSeason: string (optional, immutable, size <= 80) - recommended season
 //   - hours: string (optional, immutable, size <= 120) - opening hours
-//   - images: list<string> (required, immutable, size <= 3; each element HTTPS URL <= 2048 chars or JPEG data URL <= 160000 chars)
+//   - images: list<string> (required, immutable, size <= 3; on create: compressed JPEG data URL ONLY 24..160000 chars with 'data:image/jpeg;base64,' prefix; on update: immutable, legacy HTTPS URL <= 2048 chars permitted for pre-existing docs)
 //   - authorUid: string (required, immutable, == request.auth.uid on create) - submitter UID
 //   - authorName: string | null (optional, immutable, size <= 120) - submitter display name
-//   - authorEmail: string | null (optional, immutable, valid email or empty string, size <= 200, must match token email if non-empty)
+//   - authorEmail: string | null (optional, immutable; MUST be omitted, null, or '' on create to prevent PII leaks in publicly readable docs)
 //   - status: string (required, 'pending' on create; enum: pending | approved | rejected on Admin update)
 //   - createdAt: timestamp (required, immutable)
 //   - reviewedAt: timestamp (optional, Admin update only)
@@ -205,14 +205,30 @@ service cloud.firestore {
            listData[listData.size() - 1].size() <= 120));
     }
 
-    // Validate a single community attraction image (HTTPS URL or compressed JPEG data URL)
-    function isValidCommunityImage(img) {
+    // Validate a single community attraction image on create (compressed JPEG data URL ONLY; blocks third-party tracking URLs)
+    function isValidCommunityJpegImage(img) {
       return img is string &&
-        ((img.size() >= 9 && img.size() <= 2048 && img[0:8] == 'https://') ||
-         (img.size() >= 24 && img.size() <= 160000 && img[0:23] == 'data:image/jpeg;base64,'));
+        img.size() >= 24 &&
+        img.size() <= 160000 &&
+        img[0:23] == 'data:image/jpeg;base64,';
     }
 
-    // Validate a bounded list of up to 3 community attraction images (inspects every element)
+    // Validate a bounded list of up to 3 compressed JPEG data URLs on create (inspects every element)
+    function isValidCommunityJpegImageList(images) {
+      return images is list &&
+        images.size() <= 3 &&
+        (images.size() < 1 || isValidCommunityJpegImage(images[0])) &&
+        (images.size() < 2 || isValidCommunityJpegImage(images[1])) &&
+        (images.size() < 3 || isValidCommunityJpegImage(images[2]));
+    }
+
+    // Validate a single community attraction image for update backward compatibility (compressed JPEG data URL or legacy HTTPS URL)
+    function isValidCommunityImage(img) {
+      return isValidCommunityJpegImage(img) ||
+        (img is string && img.size() >= 9 && img.size() <= 2048 && img[0:8] == 'https://');
+    }
+
+    // Validate a bounded list of up to 3 community attraction images on update (inspects every element)
     function isValidCommunityImageList(images) {
       return images is list &&
         images.size() <= 3 &&
@@ -275,8 +291,8 @@ service cloud.firestore {
         data.name.size() <= 50 &&
         (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
         data.color is string &&
-        data.color.trim().size() >= 1 &&
-        data.color.size() <= 24 &&
+        data.color.size() == 7 &&
+        data.color.matches('^#[0-9a-fA-F]{6}$') &&
         isValidIdList(data.attractionIds, 250) &&
         (!('stationIds' in data) || isValidIdList(data.stationIds, 250)) &&
         data.createdAt is timestamp &&
@@ -433,11 +449,8 @@ service cloud.firestore {
         ]) &&
         data.authorUid == request.auth.uid &&
         isValidCommunityAttractionContent(data) &&
-        (!('authorEmail' in data) ||
-         data.authorEmail == null ||
-         data.authorEmail == '' ||
-         !('email' in request.auth.token) ||
-         data.authorEmail == request.auth.token.email) &&
+        isValidCommunityJpegImageList(data.images) &&
+        (!('authorEmail' in data) || data.authorEmail == null || data.authorEmail == '') &&
         data.status is string &&
         data.status == 'pending';
     }
