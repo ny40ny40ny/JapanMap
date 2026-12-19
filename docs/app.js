@@ -183,6 +183,16 @@
     batchSelectedSpots: new Set(),
     batchSelectedStations: new Set(),
     pendingBatchPickerAfterSignIn: false,
+
+    // Exact GPS Picker (Custom Attraction) & Freehand Lasso Region Draw
+    pickingGpsForCustom: false,
+    lassoMode: false,
+    lassoDrawing: false,
+    lassoPoints: [],
+    lassoPath2d: null,
+    lassoBbox: null,
+    lassoTab: "spots", // 'spots' | 'lines' | 'stations'
+    lassoResults: null, // { spots: [], lines: [], stations: [] }
     pendingGroupAttractionId: null,
     pendingGroupStationKey: null,
     pendingGroupStationName: "",
@@ -259,6 +269,13 @@
     btnToggleIslands: document.getElementById("btn-toggle-islands"),
     btnLayerSpots: document.getElementById("btn-layer-spots"),
     btnLayerRails: document.getElementById("btn-layer-rails"),
+    btnLassoDraw: document.getElementById("btn-lasso-draw"),
+    pickGpsBanner: document.getElementById("pick-gps-banner"),
+    btnPickGpsCancel: document.getElementById("btn-pick-gps-cancel"),
+    lassoBanner: document.getElementById("lasso-banner"),
+    lassoBannerText: document.getElementById("lasso-banner-text"),
+    btnLassoRedraw: document.getElementById("btn-lasso-redraw"),
+    btnLassoClear: document.getElementById("btn-lasso-clear"),
     btnZoomIn: document.getElementById("btn-zoom-in"),
     btnZoomOut: document.getElementById("btn-zoom-out"),
     btnZoomReset: document.getElementById("btn-zoom-reset"),
@@ -401,6 +418,13 @@
     cfDescription: document.getElementById("cf-description"),
     cfAccess: document.getElementById("cf-access"),
     cfHours: document.getElementById("cf-hours"),
+    cfGpsPaste: document.getElementById("cf-gps-paste"),
+    cfLat: document.getElementById("cf-lat"),
+    cfLon: document.getElementById("cf-lon"),
+    cfGpsStatus: document.getElementById("cf-gps-status"),
+    btnCfPickMap: document.getElementById("btn-cf-pick-map"),
+    btnCfGeoSearch: document.getElementById("btn-cf-geo-search"),
+    btnCfGpsClear: document.getElementById("btn-cf-gps-clear"),
     btnCfPickPhotos: document.getElementById("btn-cf-pick-photos"),
     cfPhotoPreview: document.getElementById("cf-photo-preview"),
   };
@@ -674,6 +698,16 @@
     return [
       projParams.ox + (lon - projParams.minLon) * DEG * projParams.scale,
       projParams.oy + (projParams.maxMy - mercY(lat)) * projParams.scale,
+    ];
+  }
+
+  function unproject(x, y) {
+    const lon = projParams.minLon + (x - projParams.ox) / (DEG * projParams.scale);
+    const my = projParams.maxMy - (y - projParams.oy) / projParams.scale;
+    const lat = (2 * Math.atan(Math.exp(my)) - Math.PI / 2) / DEG;
+    return [
+      Math.round(lon * 1e6) / 1e6,
+      Math.round(lat * 1e6) / 1e6,
     ];
   }
 
@@ -1401,6 +1435,11 @@
         drawActivePins(k, tx, ty, hover);
       }
     }
+
+    // Freehand Lasso Region Overlay (clipped railways + inside spots & stations!)
+    if (state.lassoDrawing || state.lassoPath2d) {
+      drawLassoOverlay(k, tx, ty, hover);
+    }
   }
 
   function drawRoundedRect(x, y, w, h, r) {
@@ -2013,12 +2052,559 @@
     }
   }
 
+  /* ==================== Freehand Lasso Region Draw (Spots + Railways + Stations) ==================== */
+  function startLassoDraw() {
+    if (state.appMode === "groups") {
+      setAppMode("attractions");
+    }
+    state.pickingGpsForCustom = false;
+    if (el.pickGpsBanner) el.pickGpsBanner.classList.add("hidden");
+    state.lassoMode = true;
+    state.lassoDrawing = false;
+    state.lassoPoints = [];
+    state.lassoPath2d = null;
+    state.lassoBbox = null;
+    state.lassoResults = null;
+    state.hoverTarget = null;
+    hideTooltip();
+    canvas.classList.add("crosshair");
+    if (el.btnLassoDraw) el.btnLassoDraw.classList.add("active");
+    if (el.lassoBanner) el.lassoBanner.classList.remove("hidden");
+    if (el.lassoBannerText) el.lassoBannerText.textContent = t("lasso.drawPrompt");
+    if (el.btnLassoRedraw) el.btnLassoRedraw.classList.add("hidden");
+    scheduleRender();
+  }
+
+  function clearLasso({ closePanel = true } = {}) {
+    state.lassoMode = false;
+    state.lassoDrawing = false;
+    state.lassoPoints = [];
+    state.lassoPath2d = null;
+    state.lassoBbox = null;
+    state.lassoResults = null;
+    canvas.classList.remove("crosshair");
+    if (el.btnLassoDraw) el.btnLassoDraw.classList.remove("active");
+    if (el.lassoBanner) el.lassoBanner.classList.add("hidden");
+    if (closePanel && state.mode === "lasso") {
+      state.mode = state.selectedPrefCode ? "prefecture" : "japan";
+      if (state.selectedPrefCode) renderPrefectureDrawer();
+      else closeDrawer();
+      updateBreadcrumb();
+    }
+    scheduleRender();
+  }
+
+  function rebuildLassoGeometryFromPoints() {
+    if (state.lassoPoints.length < 3) {
+      state.lassoPath2d = null;
+      state.lassoBbox = null;
+      return false;
+    }
+    const path = new Path2D();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < state.lassoPoints.length; i++) {
+      const [px, py] = state.lassoPoints[i];
+      if (i === 0) path.moveTo(px, py);
+      else path.lineTo(px, py);
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
+    path.closePath();
+    state.lassoPath2d = path;
+    state.lassoBbox = [minX, minY, maxX, maxY];
+    return true;
+  }
+
+  function computeLassoResults() {
+    if (!state.lassoPath2d || !state.lassoBbox) return null;
+    const lb = state.lassoBbox;
+    const path = state.lassoPath2d;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // 1. Attractions inside the drawn polygon (exact GPS first, fallback centroid)
+    const spots = [];
+    const all = allAttractions();
+    for (let i = 0; i < all.length; i++) {
+      const a = all[i];
+      let x, y;
+      if (typeof a.lon === "number" && typeof a.lat === "number") {
+        [x, y] = project(a.lon, a.lat);
+      } else {
+        const m = state.muniItemByCode.get(a.municipalityCode);
+        if (!m) continue;
+        [x, y] = m.centroid;
+      }
+      if (x < lb[0] || x > lb[2] || y < lb[1] || y > lb[3]) continue;
+      if (ctx.isPointInPath(path, x, y)) {
+        spots.push({
+          id: a.id,
+          att: a,
+          x,
+          y,
+          label: shortenAttractionLabel(attrName(a)),
+          fullName: attrName(a),
+        });
+      }
+    }
+
+    // 2. Operating Stations inside the drawn polygon (O(1) spatial-grid bounded!)
+    const stations = [];
+    if (state.railLoaded && state.railStationGrid) {
+      const gx0 = Math.floor(lb[0] / RAIL_STN_CELL);
+      const gx1 = Math.floor(lb[2] / RAIL_STN_CELL);
+      const gy0 = Math.floor(lb[1] / RAIL_STN_CELL);
+      const gy1 = Math.floor(lb[3] / RAIL_STN_CELL);
+      const seenStns = new Set();
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const bucket = state.railStationGrid.get(`${gx},${gy}`);
+          if (!bucket) continue;
+          for (let i = 0; i < bucket.length; i++) {
+            const s = bucket[i];
+            if (seenStns.has(s.idx)) continue;
+            if (s.x < lb[0] || s.x > lb[2] || s.y < lb[1] || s.y > lb[3]) continue;
+            if (ctx.isPointInPath(path, s.x, s.y)) {
+              seenStns.add(s.idx);
+              stations.push(s);
+            }
+          }
+        }
+      }
+      stations.sort((a, b) => b.lines.length - a.lines.length || a.name.localeCompare(b.name));
+    }
+
+    // 3. Operating Railway Lines passing through the drawn polygon
+    const lines = [];
+    if (state.railLoaded) {
+      const stnLineIds = new Set();
+      for (let i = 0; i < stations.length; i++) {
+        stations[i].lines.forEach((lid) => stnLineIds.add(lid));
+      }
+      for (let i = 0; i < state.railCompiledLines.length; i++) {
+        const l = state.railCompiledLines[i];
+        const b = l.bbox;
+        if (b[2] < lb[0] || b[0] > lb[2] || b[3] < lb[1] || b[1] > lb[3]) continue;
+        let hit = stnLineIds.has(l.id);
+        if (!hit) {
+          outerSeg: for (let sIdx = 0; sIdx < l.projSegs.length; sIdx++) {
+            const pts = l.projSegs[sIdx];
+            for (let j = 0; j < pts.length; j += 2) {
+              const px = pts[j], py = pts[j + 1];
+              if (px >= lb[0] && px <= lb[2] && py >= lb[1] && py <= lb[3] && ctx.isPointInPath(path, px, py)) {
+                hit = true;
+                break outerSeg;
+              }
+            }
+          }
+        }
+        if (hit) lines.push(l);
+      }
+    }
+
+    state.lassoResults = { spots, lines, stations };
+    return state.lassoResults;
+  }
+
+  async function finalizeLassoSelection() {
+    state.lassoDrawing = false;
+    state.lassoMode = false;
+    canvas.classList.remove("crosshair");
+    if (!rebuildLassoGeometryFromPoints()) {
+      clearLasso({ closePanel: false });
+      return;
+    }
+
+    // Ensure railway data & intersecting prefectures' approved community attractions are loaded!
+    const lb = state.lassoBbox;
+    const prefTasks = [];
+    for (let i = 0; i < state.prefItems.length; i++) {
+      const p = state.prefItems[i];
+      const pb = p.bbox;
+      if (pb[2] >= lb[0] && pb[0] <= lb[2] && pb[3] >= lb[1] && pb[1] <= lb[3]) {
+        prefTasks.push(ensurePrefectureCommunityLoaded(p.code));
+      }
+    }
+    if (!state.railLoaded && !state.railLoading) {
+      prefTasks.push(ensureRailwayDataLoaded({ silent: true }));
+    }
+    if (prefTasks.length) {
+      await Promise.all(prefTasks);
+    }
+    if (!state.lassoPath2d) return;
+
+    const res = computeLassoResults();
+    if (!res) return;
+    state.lassoTab = res.spots.length ? "spots" : (res.lines.length ? "lines" : "stations");
+    if (el.lassoBanner) el.lassoBanner.classList.remove("hidden");
+    if (el.lassoBannerText) {
+      el.lassoBannerText.textContent = t("lasso.activeSummary", {
+        spots: res.spots.length,
+        lines: res.lines.length,
+        stns: res.stations.length,
+      });
+    }
+    if (el.btnLassoRedraw) el.btnLassoRedraw.classList.remove("hidden");
+    if (el.btnLassoDraw) el.btnLassoDraw.classList.add("active");
+
+    openDrawer();
+    renderLassoDrawer();
+    zoomToBbox(state.lassoBbox, { drawerOpen: true, padding: 56, duration: 360 });
+    scheduleRender();
+  }
+
+  function drawLassoOverlay(k, tx, ty, hover) {
+    // 1. Live freehand drawing stroke
+    if (state.lassoDrawing && state.lassoPoints.length >= 2) {
+      ctx.save();
+      ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
+      ctx.beginPath();
+      for (let i = 0; i < state.lassoPoints.length; i++) {
+        const [px, py] = state.lassoPoints[i];
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.fillStyle = "rgba(29, 122, 101, 0.14)";
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 4.5 / k;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.strokeStyle = "#1d7a65";
+      ctx.lineWidth = 2.4 / k;
+      ctx.setLineDash([7 / k, 5 / k]);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (!state.lassoPath2d || !state.lassoBbox) return;
+    const path = state.lassoPath2d;
+    const viewMinX = -tx / k;
+    const viewMinY = -ty / k;
+    const viewMaxX = (stageWidth - tx) / k;
+    const viewMaxY = (stageHeight - ty) / k;
+
+    // 2. Map-space tinted interior + strictly clipped operating railways inside the lasso!
+    ctx.save();
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
+    ctx.fillStyle = "rgba(29, 122, 101, 0.08)";
+    ctx.fill(path);
+
+    if (state.showRailsLayer && state.railLoaded && state.lassoResults && state.lassoResults.lines.length) {
+      const logK = Math.log2(Math.max(1, k));
+      ctx.save();
+      ctx.clip(path);
+      ctx.lineJoin = "bevel";
+      ctx.lineCap = "butt";
+      const lines = state.lassoResults.lines;
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const l = lines[i];
+        const b = l.bbox;
+        if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
+        const isShink = l.cat === "shinkansen";
+        const px = isShink ? Math.min(4.4, 2.2 + logK * 0.55) : Math.min(2.8, 1.15 + logK * 0.36);
+        ctx.globalAlpha = isShink ? 0.95 : 0.85;
+        ctx.strokeStyle = l.col;
+        ctx.lineWidth = px / k;
+        ctx.stroke(l.path2d);
+      }
+      if (hover && hover.type === "regionRailLine") {
+        const hl = state.railCompiledById.get(hover.id);
+        if (hl) {
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+          ctx.lineWidth = 6.0 / k;
+          ctx.stroke(hl.path2d);
+          ctx.strokeStyle = hl.col;
+          ctx.lineWidth = 3.4 / k;
+          ctx.stroke(hl.path2d);
+        }
+      }
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+
+    // Crisp outer lasso boundary
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.lineWidth = 4.4 / k;
+    ctx.lineJoin = "round";
+    ctx.stroke(path);
+    ctx.strokeStyle = "#1d7a65";
+    ctx.lineWidth = 2.2 / k;
+    ctx.setLineDash([7 / k, 4 / k]);
+    ctx.stroke(path);
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // 3. Screen-space stations & exact GPS spots inside the lasso!
+    if (!state.showSpotsLayer || !state.lassoResults) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
+    const fScale = getActiveFontScale();
+    const lblPx = Math.round(10.8 * fScale * 10) / 10;
+    const occupied = new Set();
+
+    // Stations inside lasso
+    const stns = state.lassoResults.stations;
+    const maxStnDots = k >= 6 ? stns.length : Math.min(stns.length, 40);
+    for (let i = 0; i < maxStnDots; i++) {
+      const s = stns[i];
+      const sx = s.x * k + tx;
+      const sy = s.y * k + ty;
+      if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
+      const isHub = s.lines.length >= 2;
+      const isBatch = state.batchSelectedStations.has(makeStationKey(s.idx));
+      const isHov = hover && hover.type === "lassoStation" && hover.idx === s.idx;
+      if (!isHub && !isBatch && !isHov && k < 7) continue;
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, (isBatch || isHov) ? 5.8 : (isHub ? 4.0 : 2.8), 0, Math.PI * 2);
+      ctx.fillStyle = isBatch ? "#1d7a65" : (isHov ? "#0052a5" : "#ffffff");
+      ctx.fill();
+      ctx.lineWidth = (isBatch || isHov) ? 2.1 : 1.6;
+      ctx.strokeStyle = (isBatch || isHov) ? "#ffffff" : "#0052a5";
+      ctx.stroke();
+
+      if (isBatch || isHov || (!state.interacting && (isHub || k >= 12))) {
+        const key = `${Math.floor(sx / 70)},${Math.floor(sy / 18)}`;
+        if (isBatch || isHov || !occupied.has(key)) {
+          occupied.add(key);
+          ctx.font = `600 ${Math.round(9.8 * fScale * 10) / 10}px ${mapFont}`;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.lineWidth = 2.8;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+          ctx.strokeText(s.name, sx + 7, sy);
+          ctx.fillStyle = isBatch ? "#1d7a65" : "#0052a5";
+          ctx.fillText(s.name, sx + 7, sy);
+        }
+      }
+    }
+
+    // Attractions inside lasso
+    const spots = state.lassoResults.spots;
+    for (let i = 0; i < spots.length; i++) {
+      const sp = spots[i];
+      const sx = sp.x * k + tx;
+      const sy = sp.y * k + ty;
+      if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
+      const isBatch = state.batchSelectedSpots.has(sp.id);
+      const isHov = hover && hover.type === "lassoSpot" && hover.code === sp.id;
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, (isBatch || isHov) ? 12 : 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = isBatch ? "rgba(29, 122, 101, 0.28)" : "rgba(200, 75, 49, 0.22)";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, (isBatch || isHov) ? 7.6 : 6.4, 0, Math.PI * 2);
+      ctx.fillStyle = isBatch ? "#1d7a65" : (isHov ? "#ad3a23" : "#c84b31");
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+
+      if (isBatch || isHov || !state.interacting) {
+        const key = `${Math.floor(sx / 74)},${Math.floor((sy + 15) / 18)}`;
+        if (isBatch || isHov || !occupied.has(key)) {
+          occupied.add(key);
+          ctx.font = `700 ${lblPx}px ${mapFont}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineWidth = 3.2;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+          ctx.strokeText(sp.label, sx, sy + 15.5);
+          ctx.fillStyle = isBatch ? "#1d7a65" : "#1b2d42";
+          ctx.fillText(sp.label, sx, sy + 15.5);
+        }
+      }
+    }
+  }
+
+  function hitTestLasso(sx, sy) {
+    if (!state.lassoPath2d || !state.lassoBbox || !state.lassoResults) return null;
+    const { k, tx, ty } = state.cam;
+    const hitR = isMobileViewport() ? 18 : 13;
+
+    if (state.showSpotsLayer) {
+      const spots = state.lassoResults.spots;
+      for (let i = spots.length - 1; i >= 0; i--) {
+        const sp = spots[i];
+        const dx = sx - (sp.x * k + tx);
+        const dy = sy - (sp.y * k + ty);
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          return { type: "lassoSpot", code: sp.id, spot: sp };
+        }
+      }
+      const stns = state.lassoResults.stations;
+      const stnHitR = isMobileViewport() ? 15 : 11;
+      for (let i = 0; i < stns.length; i++) {
+        const s = stns[i];
+        const dx = sx - (s.x * k + tx);
+        const dy = sy - (s.y * k + ty);
+        if (dx * dx + dy * dy <= stnHitR * stnHitR) {
+          return { type: "lassoStation", idx: s.idx, code: `ls-${s.idx}` };
+        }
+      }
+    }
+
+    const mx = (sx - tx) / k;
+    const my = (sy - ty) / k;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (state.showRailsLayer && pointInBbox(mx, my, state.lassoBbox) && ctx.isPointInPath(state.lassoPath2d, mx, my)) {
+      const tol = (isMobileViewport() ? 10 : 6.5) / k;
+      const tolSq = tol * tol;
+      let bestLine = null;
+      let bestScore = Infinity;
+      const lines = state.lassoResults.lines;
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const b = l.bbox;
+        if (mx < b[0] - tol || mx > b[2] + tol || my < b[1] - tol || my > b[3] + tol) continue;
+        let minD = tolSq;
+        for (let sIdx = 0; sIdx < l.projSegs.length; sIdx++) {
+          const pts = l.projSegs[sIdx];
+          for (let j = 0; j < pts.length - 2; j += 2) {
+            const d = distToSegmentSq(mx, my, pts[j], pts[j + 1], pts[j + 2], pts[j + 3]);
+            if (d < minD) minD = d;
+          }
+        }
+        if (minD < tolSq) {
+          const prioBoost = (RAIL_CAT_PRIORITY[l.cat] || 0) * (tolSq * 0.06);
+          const score = minD - prioBoost;
+          if (score < bestScore) { bestScore = score; bestLine = l; }
+        }
+      }
+      if (bestLine) return { type: "regionRailLine", id: bestLine.id, code: `rl-${bestLine.id}` };
+    }
+    return null;
+  }
+
+  function renderLassoDrawer() {
+    if (!state.lassoResults) return;
+    state.mode = "lasso";
+    el.districtStrip.classList.add("hidden");
+    el.drawerBody.scrollTop = 0;
+    if (el.drawerScrollWrap) el.drawerScrollWrap.scrollTop = 0;
+
+    const { spots, lines, stations } = state.lassoResults;
+    el.drawerKicker.textContent = t("lasso.drawerKicker");
+    el.drawerTitle.textContent = `✏️ ${t("lasso.drawerTitle")}`;
+    el.drawerSubtitle.textContent = t("lasso.drawerSub", {
+      spots: spots.length,
+      lines: lines.length,
+      stns: stations.length,
+    });
+
+    let tabBody = "";
+    if (state.lassoTab === "spots") {
+      tabBody = spots.length
+        ? spots.map((sp) => buildCardHtml(sp.att, true)).join("")
+        : `<div class="guide-card"><div class="guide-icon">📍</div><p>${escapeHtml(t("lasso.emptySpots"))}</p></div>`;
+    } else if (state.lassoTab === "lines") {
+      tabBody = lines.length
+        ? lines.slice(0, 80).map((l) => buildRailLineCardHtml(l)).join("")
+        : `<div class="guide-card"><div class="guide-icon">🚅</div><p>${escapeHtml(t("lasso.emptyLines"))}</p></div>`;
+    } else {
+      tabBody = stations.length
+        ? `<div class="rail-timeline" style="--line-col:#0052a5">${stations.slice(0, 120).map((s) => renderStationTimelineRowHtml(s.idx)).join("")}</div>`
+        : `<div class="guide-card"><div class="guide-icon">🚉</div><p>${escapeHtml(t("lasso.emptyStations"))}</p></div>`;
+    }
+
+    el.drawerBody.innerHTML = `
+      <div class="group-detail-bar">
+        <button type="button" class="small-action-btn" id="btn-lasso-focus">⌖ ${escapeHtml(t("lasso.focusBtn"))}</button>
+        <div class="group-detail-actions">
+          <button type="button" class="group-icon-btn" id="btn-lasso-drawer-redraw">✏️ ${escapeHtml(t("lasso.redraw"))}</button>
+          <button type="button" class="group-icon-btn danger" id="btn-lasso-drawer-clear">${escapeHtml(t("lasso.clear"))}</button>
+        </div>
+      </div>
+      ${(spots.length || stations.length) ? `
+        <button type="button" class="stn-group-btn active" id="btn-lasso-batch-all" style="margin-bottom:10px;">
+          <span>${escapeHtml(t("lasso.batchAllBtn"))}</span>
+        </button>
+      ` : ""}
+      <div class="rail-tab-row">
+        <button type="button" class="rail-tab-btn${state.lassoTab === "spots" ? " active" : ""}" data-lasso-tab="spots">${escapeHtml(t("lasso.tabSpots", { n: spots.length }))}</button>
+        <button type="button" class="rail-tab-btn${state.lassoTab === "lines" ? " active" : ""}" data-lasso-tab="lines">${escapeHtml(t("lasso.tabLines", { n: lines.length }))}</button>
+        <button type="button" class="rail-tab-btn${state.lassoTab === "stations" ? " active" : ""}" data-lasso-tab="stations">${escapeHtml(t("lasso.tabStations", { n: stations.length }))}</button>
+      </div>
+      ${tabBody}
+    `;
+
+    document.getElementById("btn-lasso-focus").addEventListener("click", () => {
+      if (state.lassoBbox) zoomToBbox(state.lassoBbox, { drawerOpen: true, padding: 56, duration: 340 });
+    });
+    document.getElementById("btn-lasso-drawer-redraw").addEventListener("click", () => startLassoDraw());
+    document.getElementById("btn-lasso-drawer-clear").addEventListener("click", () => clearLasso({ closePanel: true }));
+    const batchAllBtn = document.getElementById("btn-lasso-batch-all");
+    if (batchAllBtn) {
+      batchAllBtn.addEventListener("click", () => {
+        spots.forEach((sp) => state.batchSelectedSpots.add(sp.id));
+        stations.slice(0, 60).forEach((s) => {
+          const sk = makeStationKey(s.idx);
+          if (sk) state.batchSelectedStations.add(sk);
+        });
+        updateBatchBar();
+        openGroupPickerModalBatch();
+        scheduleRender();
+      });
+    }
+    el.drawerBody.querySelectorAll("[data-lasso-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.lassoTab = btn.dataset.lassoTab;
+        renderLassoDrawer();
+      });
+    });
+    if (state.lassoTab === "spots") bindCardEvents(el.drawerBody);
+    else if (state.lassoTab === "lines") {
+      el.drawerBody.querySelectorAll("[data-rail-line]").forEach((card) => {
+        card.addEventListener("click", (e) => {
+          const lid = Number(card.dataset.railLine);
+          const isMulti = Boolean(e.ctrlKey || e.metaKey);
+          setAppMode("railway").then(() => selectRailLine(lid, { focus: true, multi: isMulti }));
+        });
+      });
+    } else {
+      el.drawerBody.querySelectorAll("[data-rail-stn]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const idx = Number(btn.dataset.railStn);
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            toggleBatchStation(idx);
+            return;
+          }
+          renderStationDetailInDrawer(idx, { mode: "lasso" });
+        });
+      });
+      el.drawerBody.querySelectorAll("[data-batch-stn-idx]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          toggleBatchStation(Number(btn.dataset.batchStnIdx));
+        });
+      });
+    }
+  }
+
   /* -------------------- Ultra-Fast O(1) BBox-Pruned Hit Testing -------------------- */
   function pointInBbox(x, y, b) {
     return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
   }
 
   function hitTest(sx, sy) {
+    if (state.lassoDrawing) return null;
+    if (state.lassoPath2d && state.lassoResults) {
+      const lHit = hitTestLasso(sx, sy);
+      if (lHit) return lHit;
+    }
     if (state.appMode === "railway") {
       return hitTestRailway(sx, sy);
     }
@@ -2533,6 +3119,17 @@
       state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (state.activePointers.size === 1) {
+        if (state.lassoMode) {
+          const { k, tx, ty } = state.cam;
+          const mx = (e.clientX - canvasRect.left - tx) / k;
+          const my = (e.clientY - canvasRect.top - ty) / k;
+          state.lassoDrawing = true;
+          state.lassoPoints = [[mx, my]];
+          state.dragMoved = true;
+          hideTooltip();
+          scheduleRender();
+          return;
+        }
         state.dragging = true;
         state.dragMoved = false;
         state.dragStartX = e.clientX;
@@ -2541,6 +3138,7 @@
         state.dragLastY = e.clientY;
       } else if (state.activePointers.size === 2) {
         // Begin 2-finger pinch-to-zoom
+        state.lassoDrawing = false;
         state.dragging = false;
         state.dragMoved = true;
         const pts = Array.from(state.activePointers.values());
@@ -2577,6 +3175,18 @@
         state.pinchLastMidY = midY;
         markInteracting();
         zoomAroundPoint(factor, midX - canvasRect.left, midY - canvasRect.top, false);
+        return;
+      }
+
+      if (state.lassoDrawing) {
+        const { k, tx, ty } = state.cam;
+        const mx = (sx - tx) / k;
+        const my = (sy - ty) / k;
+        const last = state.lassoPoints[state.lassoPoints.length - 1];
+        if (!last || Math.hypot((mx - last[0]) * k, (my - last[1]) * k) >= 4) {
+          state.lassoPoints.push([mx, my]);
+          scheduleRender();
+        }
         return;
       }
 
@@ -2651,6 +3261,17 @@
         return;
       }
 
+      if (state.lassoDrawing) {
+        state.dragging = false;
+        state.dragMoved = false;
+        if (e.type === "pointerup") {
+          finalizeLassoSelection();
+        } else {
+          state.lassoDrawing = false;
+        }
+        return;
+      }
+
       if (!wasTracked && !state.dragging) return;
       const wasDrag = state.dragMoved;
       state.dragging = false;
@@ -2659,7 +3280,15 @@
 
       if (!wasDrag && e.type === "pointerup") {
         const rect = canvas.getBoundingClientRect();
-        const hit = hitTest(e.clientX - rect.left, e.clientY - rect.top);
+        const clickSx = e.clientX - rect.left;
+        const clickSy = e.clientY - rect.top;
+        if (state.pickingGpsForCustom) {
+          const { k, tx, ty } = state.cam;
+          const [lon, lat] = unproject((clickSx - tx) / k, (clickSy - ty) / k);
+          finishMapGpsPick(lat, lon);
+          return;
+        }
+        const hit = hitTest(clickSx, clickSy);
         handleCanvasClick(hit, { multi: Boolean(e.ctrlKey || e.metaKey) });
       }
     }
@@ -2700,6 +3329,22 @@
     if (hit.type === "grpStn" && hit.station) {
       return `
         <div class="tt-title">🚉 ${escapeHtml(hit.station.name)}</div>
+        <div class="tt-badge">${escapeHtml(t("map.tooltipSwitchToRailStn"))}</div>
+      `;
+    }
+    if (hit.type === "lassoSpot" && hit.spot) {
+      const a = hit.spot.att;
+      return `
+        <div class="tt-title">📍 ${escapeHtml(attrName(a))}</div>
+        <div class="tt-sub">${escapeHtml(attrMuni(a))} · ${escapeHtml(attrCategory(a.category))}</div>
+        <div class="tt-badge">${escapeHtml(t("drawer.cardCta"))}</div>
+      `;
+    }
+    if (hit.type === "lassoStation") {
+      const s = state.railCompiledStations[hit.idx];
+      if (!s) return "";
+      return `
+        <div class="tt-title">🚉 ${escapeHtml(s.name)}</div>
         <div class="tt-badge">${escapeHtml(t("map.tooltipSwitchToRailStn"))}</div>
       `;
     }
@@ -2821,6 +3466,20 @@
       };
       if (state.railLoaded) openStn();
       else ensureRailwayDataLoaded({ silent: true }).then(openStn);
+      return;
+    }
+    if (hit.type === "lassoSpot" && hit.spot) {
+      if (isMulti) toggleBatchSpot(hit.spot.id);
+      else openAttractionDetail(hit.spot.id);
+      return;
+    }
+    if (hit.type === "lassoStation") {
+      if (isMulti) toggleBatchStation(hit.idx);
+      else {
+        openDrawer();
+        renderStationDetailInDrawer(hit.idx, { mode: "lasso" });
+        scheduleRender();
+      }
       return;
     }
     if (hit.type === "railSpot" && hit.spot) {
@@ -3621,9 +4280,132 @@
 
     el.customLocation.textContent = `${pref ? prefName(pref) : ""} › ${muniName}`;
     el.customForm.reset();
+    if (el.cfGpsPaste) el.cfGpsPaste.value = "";
+    setCfGpsCoords(null, null);
     renderCfPhotoPreview();
     el.customBackdrop.classList.remove("hidden");
     setTimeout(() => el.cfName.focus(), 50);
+  }
+
+  function parseGpsString(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    // 1. Google Maps exact pin !3dLAT!4dLON (prioritized over viewport @lat,lon!)
+    let m = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+    if (m) return { lat: parseFloat(m[1]), lon: parseFloat(m[2]) };
+    // 2. Google Maps @LAT,LON or q=LAT,LON or ll=LAT,LON
+    m = s.match(/(?:@|[?&](?:q|ll|query)=)(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+    if (m) return { lat: parseFloat(m[1]), lon: parseFloat(m[2]) };
+    // 3. Plain "LAT, LON" pair
+    m = s.match(/(-?\d{1,3}\.\d+)\s*[,，\s]+\s*(-?\d{1,3}\.\d+)/);
+    if (m) {
+      let a = parseFloat(m[1]), b = parseFloat(m[2]);
+      // Auto-swap if user pasted "lon, lat" (Japan: lon 122..154, lat 20..46)
+      if (a > 100 && b >= 20 && b <= 46) return { lat: b, lon: a };
+      return { lat: a, lon: b };
+    }
+    return null;
+  }
+
+  function setCfGpsCoords(lat, lon, customMsg = "") {
+    if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+      if (el.cfLat) el.cfLat.value = "";
+      if (el.cfLon) el.cfLon.value = "";
+      if (el.cfGpsStatus) {
+        el.cfGpsStatus.className = "cf-gps-status";
+        el.cfGpsStatus.textContent = customMsg || t("gps.statusEmpty");
+      }
+      return;
+    }
+    if (lat < 20 || lat > 46 || lon < 122 || lon > 154) {
+      if (el.cfGpsStatus) {
+        el.cfGpsStatus.className = "cf-gps-status err";
+        el.cfGpsStatus.textContent = t("gps.statusOutOfJapan");
+      }
+      return;
+    }
+    const fLat = Math.round(lat * 1e6) / 1e6;
+    const fLon = Math.round(lon * 1e6) / 1e6;
+    if (el.cfLat) el.cfLat.value = String(fLat);
+    if (el.cfLon) el.cfLon.value = String(fLon);
+    if (el.cfGpsStatus) {
+      el.cfGpsStatus.className = "cf-gps-status ok";
+      el.cfGpsStatus.textContent = customMsg || t("gps.statusSet", { lat: fLat.toFixed(6), lon: fLon.toFixed(6) });
+    }
+  }
+
+  function enterMapGpsPickMode() {
+    state.pickingGpsForCustom = true;
+    state.lassoMode = false;
+    state.lassoDrawing = false;
+    el.customBackdrop.classList.add("hidden");
+    if (el.pickGpsBanner) el.pickGpsBanner.classList.remove("hidden");
+    canvas.classList.add("crosshair");
+    hideTooltip();
+  }
+
+  function finishMapGpsPick(lat, lon) {
+    state.pickingGpsForCustom = false;
+    if (el.pickGpsBanner) el.pickGpsBanner.classList.add("hidden");
+    canvas.classList.remove("crosshair");
+    setCfGpsCoords(lat, lon);
+    el.customBackdrop.classList.remove("hidden");
+  }
+
+  function cancelMapGpsPick() {
+    if (!state.pickingGpsForCustom) return;
+    state.pickingGpsForCustom = false;
+    if (el.pickGpsBanner) el.pickGpsBanner.classList.add("hidden");
+    canvas.classList.remove("crosshair");
+    el.customBackdrop.classList.remove("hidden");
+  }
+
+  async function lookupGpsByName() {
+    const rawName = (el.cfNameJa && el.cfNameJa.value.trim()) || (el.cfName && el.cfName.value.trim()) || "";
+    if (!rawName) {
+      if (el.cfName) el.cfName.focus();
+      return;
+    }
+    const pref = state.prefByCode.get(state.cfTargetPref);
+    const areaHint = pref ? (pref.nameJa || pref.nameZh || "") : "";
+    const queryStr = `${rawName} ${state.cfTargetMuniName || areaHint}`.trim();
+    if (el.btnCfGeoSearch) {
+      el.btnCfGeoSearch.disabled = true;
+      el.btnCfGeoSearch.textContent = t("gps.searching");
+    }
+    try {
+      const tryLookup = async (q) => {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=jp&limit=1&q=${encodeURIComponent(q)}`;
+        const resp = await fetch(url, { headers: { Accept: "application/json" } });
+        if (!resp.ok) return null;
+        const arr = await resp.json();
+        if (Array.isArray(arr) && arr.length) {
+          const lat = parseFloat(arr[0].lat);
+          const lon = parseFloat(arr[0].lon);
+          if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) {
+            return { lat, lon };
+          }
+        }
+        return null;
+      };
+      const found = (await tryLookup(queryStr)) || (await tryLookup(rawName));
+      if (found) {
+        setCfGpsCoords(found.lat, found.lon, t("gps.statusParsed", { lat: found.lat.toFixed(6), lon: found.lon.toFixed(6) }));
+      } else if (el.cfGpsStatus) {
+        el.cfGpsStatus.className = "cf-gps-status err";
+        el.cfGpsStatus.textContent = t("gps.statusNotFound", { q: rawName });
+      }
+    } catch (_) {
+      if (el.cfGpsStatus) {
+        el.cfGpsStatus.className = "cf-gps-status err";
+        el.cfGpsStatus.textContent = t("gps.statusNotFound", { q: rawName });
+      }
+    } finally {
+      if (el.btnCfGeoSearch) {
+        el.btnCfGeoSearch.disabled = false;
+        el.btnCfGeoSearch.textContent = t("gps.searchByName");
+      }
+    }
   }
 
   function renderCfPhotoPreview() {
@@ -4637,12 +5419,16 @@
               const thumbsHtml = (s.images || []).length
                 ? `<div class="admin-sub-thumbs">${s.images.map((u, idx) => `<img src="${escapeHtml(u)}" data-sub-lb-id="${escapeHtml(s.docId)}" data-sub-lb-idx="${idx}" alt="" />`).join("")}</div>`
                 : "";
+              const gpsHtml = (typeof s.lat === "number" && typeof s.lon === "number")
+                ? `<div class="admin-sub-gps">📍 ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)} · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.lat},${s.lon}`)}" target="_blank" rel="noopener">Google Maps ↗</a></div>`
+                : "";
               return `
                 <div class="admin-fb-card">
                   <div class="admin-fb-head">
                     <div>
                       <div class="admin-user-name">${escapeHtml(s.name)} <span class="comm-badge${stClass}">${escapeHtml(stText)}</span></div>
                       <div class="admin-user-sub">${escapeHtml(locStr)} · ${escapeHtml(s.category)} · ${escapeHtml(s.authorName || s.authorEmail)} (${escapeHtml(formatDateTime(s.createdAtMs))})</div>
+                      ${gpsHtml}
                     </div>
                   </div>
                   ${s.tagline ? `<div style="font-size:12.5px;font-weight:700;color:var(--indigo);">${escapeHtml(s.tagline)}</div>` : ""}
@@ -4885,8 +5671,8 @@
     railLoadPromise = (async () => {
       try {
         const [linesPayload, stationsArr] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1797671457").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1797671457").then((r) => r.json()),
+          fetch("./data/rail_lines.json?v=1797685773").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797685773").then((r) => r.json()),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -5858,6 +6644,11 @@
     if (k < 2.2) {
       drawOkinawaInset(hover && hover.type === "railOkinawa", true);
     }
+
+    // Freehand Lasso Region Overlay in Railway Mode too!
+    if (state.lassoDrawing || state.lassoPath2d) {
+      drawLassoOverlay(k, tx, ty, hover);
+    }
   }
 
   function getContextualRailwaySpots() {
@@ -6484,9 +7275,11 @@
 
     const backLabel = mode === "region"
       ? t("map.backToDistrict")
-      : mode === "group"
-        ? t("groups.backToList")
-        : (state.selectedRailLineId != null ? t("rail.focusLine") : t("rail.backOverview"));
+      : mode === "lasso"
+        ? t("lasso.drawerTitle")
+        : mode === "group"
+          ? t("groups.backToList")
+          : (state.selectedRailLineId != null ? t("rail.focusLine") : t("rail.backOverview"));
 
     el.drawerBody.innerHTML = `
       <div class="group-detail-bar">
@@ -6529,6 +7322,9 @@
       if (mode === "region") {
         state.selectedRegionStationIdx = null;
         renderPrefectureDrawer();
+        scheduleRender();
+      } else if (mode === "lasso") {
+        renderLassoDrawer();
         scheduleRender();
       } else if (mode === "group") {
         renderGroupsDrawer();
@@ -7050,6 +7846,8 @@
     if (el.btnRailList) el.btnRailList.classList.toggle("hidden", !isRail);
     if (el.btnRailRoute) el.btnRailRoute.classList.toggle("hidden", !isRail);
     if (el.btnGroupList) el.btnGroupList.classList.toggle("hidden", !isGroups);
+    if (el.btnLassoDraw) el.btnLassoDraw.classList.toggle("hidden", isGroups);
+    if (isGroups && (state.lassoMode || state.lassoPath2d)) clearLasso({ closePanel: false });
     if (el.groupFilterBanner) el.groupFilterBanner.classList.add("hidden");
     if (el.searchDropdown) el.searchDropdown.classList.add("hidden");
     if (el.searchInput) {
@@ -7448,6 +8246,15 @@
         }
       });
     }
+    if (el.btnLassoDraw) {
+      el.btnLassoDraw.addEventListener("click", () => {
+        if (state.lassoMode || state.lassoPath2d) clearLasso({ closePanel: true });
+        else startLassoDraw();
+      });
+    }
+    if (el.btnLassoRedraw) el.btnLassoRedraw.addEventListener("click", () => startLassoDraw());
+    if (el.btnLassoClear) el.btnLassoClear.addEventListener("click", () => clearLasso({ closePanel: true }));
+    if (el.btnPickGpsCancel) el.btnPickGpsCancel.addEventListener("click", () => cancelMapGpsPick());
 
     el.btnZoomIn.addEventListener("click", () => {
       const insets = getViewportInsets(!el.drawer.classList.contains("closed"));
@@ -7835,6 +8642,43 @@
     el.customBackdrop.addEventListener("click", (e) => {
       if (e.target === el.customBackdrop) closeCustomModal();
     });
+    if (el.btnCfPickMap) el.btnCfPickMap.addEventListener("click", () => enterMapGpsPickMode());
+    if (el.btnCfGeoSearch) el.btnCfGeoSearch.addEventListener("click", () => lookupGpsByName());
+    if (el.btnCfGpsClear) {
+      el.btnCfGpsClear.addEventListener("click", () => {
+        if (el.cfGpsPaste) el.cfGpsPaste.value = "";
+        setCfGpsCoords(null, null);
+      });
+    }
+    if (el.cfGpsPaste) {
+      el.cfGpsPaste.addEventListener("input", () => {
+        const parsed = parseGpsString(el.cfGpsPaste.value);
+        if (parsed) {
+          setCfGpsCoords(parsed.lat, parsed.lon, t("gps.statusParsed", { lat: parsed.lat.toFixed(6), lon: parsed.lon.toFixed(6) }));
+        }
+      });
+    }
+    const syncManualLatLon = () => {
+      const lat = el.cfLat && el.cfLat.value.trim() !== "" ? parseFloat(el.cfLat.value) : null;
+      const lon = el.cfLon && el.cfLon.value.trim() !== "" ? parseFloat(el.cfLon.value) : null;
+      if (lat == null || lon == null) {
+        if (el.cfGpsStatus) {
+          el.cfGpsStatus.className = "cf-gps-status";
+          el.cfGpsStatus.textContent = t("gps.statusEmpty");
+        }
+      } else if (lat < 20 || lat > 46 || lon < 122 || lon > 154) {
+        if (el.cfGpsStatus) {
+          el.cfGpsStatus.className = "cf-gps-status err";
+          el.cfGpsStatus.textContent = t("gps.statusOutOfJapan");
+        }
+      } else if (el.cfGpsStatus) {
+        el.cfGpsStatus.className = "cf-gps-status ok";
+        el.cfGpsStatus.textContent = t("gps.statusSet", { lat: lat.toFixed(6), lon: lon.toFixed(6) });
+      }
+    };
+    if (el.cfLat) el.cfLat.addEventListener("input", syncManualLatLon);
+    if (el.cfLon) el.cfLon.addEventListener("input", syncManualLatLon);
+
     el.btnCfPickPhotos.addEventListener("click", async () => {
       const picked = await pickLocalImages();
       if (picked.length) {
@@ -7853,6 +8697,9 @@
       const submitBtn = el.customForm.querySelector("button[type='submit']");
       if (submitBtn) submitBtn.disabled = true;
       try {
+        const latVal = el.cfLat && el.cfLat.value.trim() !== "" ? parseFloat(el.cfLat.value) : null;
+        const lonVal = el.cfLon && el.cfLon.value.trim() !== "" ? parseFloat(el.cfLon.value) : null;
+        const hasGps = Number.isFinite(latVal) && Number.isFinite(lonVal) && latVal >= 20 && latVal <= 46 && lonVal >= 122 && lonVal <= 154;
         const created = await window.FirebaseClient.submitCommunityAttraction({
           prefCode: state.cfTargetPref,
           municipalityCode: state.cfTargetMuni,
@@ -7866,6 +8713,7 @@
           bestSeason: "四季皆宜",
           hours: el.cfHours.value.trim() || "依現場公告",
           images: state.cfPhotos.slice(0, 3),
+          ...(hasGps ? { lat: latVal, lon: lonVal } : {}),
         });
         state.myCommunityAtts.push(created);
         invalidateAttractionCache();
@@ -7922,7 +8770,11 @@
         return;
       }
       if (e.key === "Escape") {
-        if (state.batchSelectedSpots.size > 0 || state.batchSelectedStations.size > 0) {
+        if (state.pickingGpsForCustom) {
+          cancelMapGpsPick();
+        } else if (state.lassoMode || state.lassoPath2d) {
+          clearLasso({ closePanel: true });
+        } else if (state.batchSelectedSpots.size > 0 || state.batchSelectedStations.size > 0) {
           clearBatchSelection();
         } else if (state.appMode === "railway" && state.selectedRailLineIds.size > 0) {
           state.selectedRailLineId = null;
@@ -7973,8 +8825,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797671457").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797671457").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797685773").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797685773").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

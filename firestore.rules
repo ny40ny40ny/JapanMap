@@ -76,6 +76,8 @@ rules_version = '2';
 //   - prefCode: string (required, immutable, exact 2-digit string) - prefecture code (e.g., '13')
 //   - municipalityCode: string (required, immutable, trimmed size >= 4, size <= 10) - municipality code
 //   - municipalityName: string (required, immutable, trimmed size >= 1, size <= 80) - municipality name
+//   - lat: number (float | int) | null (optional, immutable, 20.0..46.0 if non-null; must be paired with lon) - exact Japan latitude
+//   - lon: number (float | int) | null (optional, immutable, 122.0..154.0 if non-null; must be paired with lat) - exact Japan longitude
 //   - name: string (required, immutable, trimmed size >= 1, size <= 80) - attraction name
 //   - nameJa: string (optional, immutable, size <= 80) - Japanese attraction name
 //   - category: string (required, immutable, trimmed size >= 1, size <= 40) - category label
@@ -219,6 +221,21 @@ service cloud.firestore {
         (images.size() < 3 || isValidCommunityImage(images[2]));
     }
 
+    // Validate optional paired Japan GPS coordinates (both valid numbers in Japan bounds, or both omitted/null)
+    function isValidOptionalJapanCoordinates(data) {
+      return (
+        (!('lat' in data) || data.lat == null) &&
+        (!('lon' in data) || data.lon == null)
+      ) || (
+        ('lat' in data) &&
+        ('lon' in data) &&
+        (data.lat is float || data.lat is int) &&
+        (data.lon is float || data.lon is int) &&
+        data.lat >= 20.0 && data.lat <= 46.0 &&
+        data.lon >= 122.0 && data.lon <= 154.0
+      );
+    }
+
     // Ensure immutable fields have not changed on update
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
@@ -358,6 +375,7 @@ service cloud.firestore {
         data.municipalityName is string &&
         data.municipalityName.trim().size() >= 1 &&
         data.municipalityName.size() <= 80 &&
+        isValidOptionalJapanCoordinates(data) &&
         data.name is string &&
         data.name.trim().size() >= 1 &&
         data.name.size() <= 80 &&
@@ -385,6 +403,8 @@ service cloud.firestore {
           'prefCode',
           'municipalityCode',
           'municipalityName',
+          'lat',
+          'lon',
           'name',
           'nameJa',
           'category',
@@ -428,6 +448,8 @@ service cloud.firestore {
           'prefCode',
           'municipalityCode',
           'municipalityName',
+          'lat',
+          'lon',
           'name',
           'nameJa',
           'category',
@@ -464,6 +486,8 @@ service cloud.firestore {
           'prefCode',
           'municipalityCode',
           'municipalityName',
+          'lat',
+          'lon',
           'name',
           'nameJa',
           'category',

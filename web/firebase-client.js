@@ -246,6 +246,7 @@ async function submitFeedback({ category, rating, message, pageContext = "" }) {
 
 function normalizeCommunityDoc(d) {
   const data = d.data() || {};
+  const hasGps = typeof data.lat === "number" && Number.isFinite(data.lat) && typeof data.lon === "number" && Number.isFinite(data.lon);
   return {
     id: `comm-${d.id}`,
     docId: d.id,
@@ -262,6 +263,7 @@ function normalizeCommunityDoc(d) {
     bestSeason: String(data.bestSeason || ""),
     hours: String(data.hours || ""),
     images: Array.isArray(data.images) ? data.images : [],
+    ...(hasGps ? { lat: data.lat, lon: data.lon } : {}),
     authorUid: String(data.authorUid || ""),
     authorName: String(data.authorName || ""),
     authorEmail: String(data.authorEmail || ""),
@@ -303,6 +305,13 @@ async function submitCommunityAttraction(payload) {
   const cleanImages = Array.isArray(payload.images)
     ? payload.images.filter((u) => typeof u === "string" && u.length <= 155000).slice(0, 3)
     : [];
+  const rawLat = typeof payload.lat === "number" ? payload.lat : Number(payload.lat);
+  const rawLon = typeof payload.lon === "number" ? payload.lon : Number(payload.lon);
+  const validGps =
+    payload.lat != null && payload.lat !== "" &&
+    payload.lon != null && payload.lon !== "" &&
+    Number.isFinite(rawLat) && Number.isFinite(rawLon) &&
+    rawLat >= 20 && rawLat <= 46 && rawLon >= 122 && rawLon <= 154;
   const docData = {
     prefCode: String(payload.prefCode || "").slice(0, 2),
     municipalityCode: String(payload.municipalityCode || "").slice(0, 10),
@@ -316,6 +325,7 @@ async function submitCommunityAttraction(payload) {
     bestSeason: String(payload.bestSeason || "四季皆宜").trim().slice(0, 80),
     hours: String(payload.hours || "").trim().slice(0, 120),
     images: cleanImages,
+    ...(validGps ? { lat: Math.round(rawLat * 1e6) / 1e6, lon: Math.round(rawLon * 1e6) / 1e6 } : {}),
     authorUid: currentUser.uid,
     authorName: (currentUser.displayName || "").slice(0, 120),
     authorEmail: "",

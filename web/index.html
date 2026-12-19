@@ -210,6 +210,21 @@
       <button type="button" class="gfb-clear" id="btn-clear-group-filter" title="結束群組地圖篩選">✕</button>
     </div>
 
+    <!-- Map GPS Pick Mode Banner (when user clicks "Pick on Map" in Add Spot modal) -->
+    <div class="map-action-banner hidden" id="pick-gps-banner">
+      <span class="mab-icon">📍</span>
+      <span class="mab-text" id="pick-gps-text" data-i18n="gps.pickBanner">請在地圖上直接點擊景點的精準位置（可先縮放平移）</span>
+      <button type="button" class="mab-btn" id="btn-pick-gps-cancel" data-i18n="gps.cancel">取消</button>
+    </div>
+
+    <!-- Freehand Lasso Region Draw Banner -->
+    <div class="map-action-banner lasso hidden" id="lasso-banner">
+      <span class="mab-icon">✏️</span>
+      <span class="mab-text" id="lasso-banner-text" data-i18n="lasso.drawPrompt">在地圖上按住並畫一圈，放開即可檢視圈選範圍內的景點與鐵路</span>
+      <button type="button" class="mab-btn primary hidden" id="btn-lasso-redraw" data-i18n="lasso.redraw">重新畫圈</button>
+      <button type="button" class="mab-btn" id="btn-lasso-clear" data-i18n="lasso.clear">✕ 清除</button>
+    </div>
+
     <!-- Main Interactive Map Canvas (60fps Hardware-Accelerated HTML5 Canvas) -->
     <main class="map-stage" id="map-stage">
       <canvas id="japan-canvas" class="japan-canvas" aria-label="互動式日本地圖"></canvas>
@@ -258,6 +273,10 @@
             <span data-i18n="layers.rails">鐵路</span>
           </button>
         </div>
+        <button type="button" class="ctrl-btn lasso-ctrl-btn" id="btn-lasso-draw" title="手繪圈選地圖範圍，檢視圈內景點與鐵路" data-i18n-title="lasso.btnTitle">
+          <span>✏️</span>
+          <span data-i18n="lasso.btnLabel">圈選範圍</span>
+        </button>
         <div class="zoom-group">
           <button class="icon-ctrl" id="btn-zoom-in" title="放大" data-i18n-title="map.zoomIn">＋</button>
           <button class="icon-ctrl" id="btn-zoom-out" title="縮小" data-i18n-title="map.zoomOut">－</button>
@@ -470,6 +489,29 @@
               <span>推薦季節 / 開放時間</span>
               <input type="text" id="cf-hours" placeholder="例如：09:00–17:00" />
             </label>
+          </div>
+          <!-- Exact GPS Positioning Block -->
+          <div class="form-row cf-gps-box">
+            <div class="photo-picker-header">
+              <span data-i18n="gps.sectionTitle">📍 精準 GPS 定位（建議填寫，圖釘將精準標示於地圖）</span>
+              <div class="cf-gps-btns">
+                <button type="button" class="pill-btn cf-gps-btn" id="btn-cf-pick-map" data-i18n="gps.pickOnMap">📍 地圖點選</button>
+                <button type="button" class="pill-btn cf-gps-btn" id="btn-cf-geo-search" data-i18n="gps.searchByName">🔍 依名稱搜尋</button>
+              </div>
+            </div>
+            <input type="text" id="cf-gps-paste" placeholder="貼上 Google Maps 網址或座標（如：35.0116, 135.7681）將自動解析" data-i18n-placeholder="gps.pastePlaceholder" />
+            <div class="cf-gps-coords">
+              <label>
+                <span data-i18n="gps.latLabel">緯度 Lat</span>
+                <input type="number" step="0.000001" min="20" max="46" id="cf-lat" placeholder="例如：34.994856" />
+              </label>
+              <label>
+                <span data-i18n="gps.lonLabel">經度 Lon</span>
+                <input type="number" step="0.000001" min="122" max="154" id="cf-lon" placeholder="例如：135.785046" />
+              </label>
+              <button type="button" class="pill-btn cf-gps-clear-btn" id="btn-cf-gps-clear" title="清除座標">✕</button>
+            </div>
+            <div class="cf-gps-status" id="cf-gps-status" data-i18n="gps.statusEmpty">未設定精準座標時將暫以行政區中心點標示</div>
           </div>
           <div class="form-row">
             <div class="photo-picker-header">

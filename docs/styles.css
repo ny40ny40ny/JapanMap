@@ -4397,6 +4397,143 @@ button, input, textarea, select {
   }
 }
 
+/* Exact GPS Picker in Custom Attraction Modal + Top Action Banners + Freehand Lasso */
+.map-action-banner {
+  position: fixed;
+  top: 124px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 44;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 99px;
+  background: rgba(27, 45, 66, 0.94);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(27, 45, 66, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  max-width: calc(100vw - 24px);
+}
+.map-action-banner.lasso {
+  background: rgba(22, 82, 68, 0.95);
+}
+.mab-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mab-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mab-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+.mab-btn.primary {
+  background: #fff;
+  color: #165244;
+  border-color: #fff;
+}
+.lasso-ctrl-btn.active {
+  background: #1d7a65;
+  border-color: #1d7a65;
+  color: #fff;
+}
+.japan-canvas.crosshair {
+  cursor: crosshair !important;
+}
+.cf-gps-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f5f9f7;
+  border: 1px solid rgba(29, 122, 101, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cf-gps-btns {
+  display: inline-flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cf-gps-btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.cf-gps-coords {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: end;
+}
+.cf-gps-coords label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.cf-gps-coords input {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--ink-faint);
+  background: #fff;
+  font-size: 13px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.cf-gps-clear-btn {
+  height: 34px;
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+.cf-gps-status {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.cf-gps-status.ok {
+  color: #1d7a65;
+}
+.cf-gps-status.err {
+  color: var(--vermilion);
+}
+.admin-sub-gps {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #1d7a65;
+  font-weight: 700;
+  margin-top: 4px;
+}
+.admin-sub-gps a {
+  color: #0052a5;
+  text-decoration: underline;
+}
+@media (max-width: 900px) {
+  .map-action-banner {
+    top: 98px;
+    font-size: 11.5px;
+    padding: 6px 10px;
+  }
+}
+
 @media (max-width: 900px) {
   .admin-sheet {
     width: 100%;

@@ -364,6 +364,9 @@ def build_app_js() -> None:
       const submitBtn = el.customForm.querySelector("button[type='submit']");
       if (submitBtn) submitBtn.disabled = true;
       try {
+        const latVal = el.cfLat && el.cfLat.value.trim() !== "" ? parseFloat(el.cfLat.value) : null;
+        const lonVal = el.cfLon && el.cfLon.value.trim() !== "" ? parseFloat(el.cfLon.value) : null;
+        const hasGps = Number.isFinite(latVal) && Number.isFinite(lonVal) && latVal >= 20 && latVal <= 46 && lonVal >= 122 && lonVal <= 154;
         const created = await window.FirebaseClient.submitCommunityAttraction({
           prefCode: state.cfTargetPref,
           municipalityCode: state.cfTargetMuni,
@@ -377,6 +380,7 @@ def build_app_js() -> None:
           bestSeason: "四季皆宜",
           hours: el.cfHours.value.trim() || "依現場公告",
           images: state.cfPhotos.slice(0, 3),
+          ...(hasGps ? { lat: latVal, lon: lonVal } : {}),
         });
         state.myCommunityAtts.push(created);
         invalidateAttractionCache();
