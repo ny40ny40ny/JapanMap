@@ -108,6 +108,7 @@
     railCompiledLines: [],
     railCompiledById: new Map(),
     railCompiledStations: [],
+    railStationIdxByKey: new Map(),
     railBatches: [],
     railStationGrid: null,
     railLineGrid: null,
@@ -131,8 +132,15 @@
     stnHoverScales: new Map(), // "type:id" -> smooth 0..1 hover scale
     stnHoverRaf: 0,
     attCacheAll: null,
+    attCacheById: null,
     attCacheByPref: null,
     attCacheByMuni: null,
+    attCacheVer: 0,
+    groupsCacheVer: 0,
+    activePinsVer: 0,
+    pinClusterCache: null,
+    railSpotsCache: null,
+    groupMapItemsCache: null,
     groupCountByAttId: new Map(),
 
     // Railway Route Planner state (pure network routing — no fake times/fares)
@@ -907,6 +915,8 @@
       });
     }
     state.activePins = pins;
+    state.activePinsVer++;
+    state.pinClusterCache = null;
     if (state.muniItemsByPref.has(prefCode)) {
       rebuildMuniBatch(prefCode);
     }
@@ -915,8 +925,12 @@
   /* -------------------- Helpers (O(1) Indexed Caches) -------------------- */
   function invalidateAttractionCache() {
     state.attCacheAll = null;
+    state.attCacheById = null;
     state.attCacheByPref = null;
     state.attCacheByMuni = null;
+    state.attCacheVer++;
+    state.railSpotsCache = null;
+    state.groupMapItemsCache = null;
   }
 
   function ensureAttractionCache() {
@@ -938,10 +952,12 @@
     }
     pushUnique(state.myCommunityAtts);
 
+    const byId = new Map();
     const byPref = new Map();
     const byMuni = new Map();
     for (let i = 0; i < all.length; i++) {
       const a = all[i];
+      byId.set(a.id, a);
       let pArr = byPref.get(a.prefCode);
       if (!pArr) { pArr = []; byPref.set(a.prefCode, pArr); }
       pArr.push(a);
@@ -950,8 +966,14 @@
       mArr.push(a);
     }
     state.attCacheAll = all;
+    state.attCacheById = byId;
     state.attCacheByPref = byPref;
     state.attCacheByMuni = byMuni;
+  }
+
+  function getAttractionByIdMap() {
+    ensureAttractionCache();
+    return state.attCacheById;
   }
 
   async function ensurePrefectureCommunityLoaded(prefCode) {
@@ -1168,6 +1190,7 @@
       return;
     }
     const { k, tx, ty } = state.cam;
+    const fast = state.interacting || Boolean(state.animId);
 
     // 1. Sea background gradient (cached — zero per-frame allocation!)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1176,10 +1199,10 @@
 
     // 2. Map-space transform
     ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tx, dpr * ty);
-    ctx.lineJoin = "round";
+    ctx.lineJoin = fast ? "bevel" : "round";
 
-    // Subtle nautical grid
-    if (state.graticulePath) {
+    // Subtle nautical grid (only when settled & zoomed out — prevents Skia high-zoom dash explosion!)
+    if (!fast && k < 5.0 && state.graticulePath) {
       ctx.save();
       ctx.strokeStyle = "rgba(36, 71, 110, 0.08)";
       ctx.lineWidth = 0.8 / k;
@@ -1296,20 +1319,19 @@
         ctx.stroke(aMuni.path2d);
       }
 
-      // 4b. District-Scoped Railway Overlay in Regions Mode (clipped strictly to clicked Prefecture or multi-selected Sub-Districts!)
+      // 4b. District-Scoped Railway Overlay in Regions Mode (pre-filtered per district — zero 607-line scan!)
       if (state.showRailsLayer && state.railLoaded) {
         const clipTarget = getDistrictClipTarget();
-        if (clipTarget) {
-          const cb = clipTarget.bbox;
+        if (clipTarget && clipTarget.lines.length) {
+          const dLines = clipTarget.lines;
           const logK = Math.log2(Math.max(1, k));
           ctx.save();
           ctx.clip(clipTarget.path2d);
           ctx.lineJoin = "bevel";
           ctx.lineCap = "butt";
-          for (let i = state.railCompiledLines.length - 1; i >= 0; i--) {
-            const l = state.railCompiledLines[i];
+          for (let i = dLines.length - 1; i >= 0; i--) {
+            const l = dLines[i];
             const lb = l.bbox;
-            if (lb[2] < cb[0] || lb[0] > cb[2] || lb[3] < cb[1] || lb[1] > cb[3]) continue;
             if (lb[2] < viewMinX || lb[0] > viewMaxX || lb[3] < viewMinY || lb[1] > viewMaxY) continue;
             const isShink = l.cat === "shinkansen";
             const px = isShink ? Math.min(4.2, 2.1 + logK * 0.55) : Math.min(2.6, 1.05 + logK * 0.36);
@@ -1376,11 +1398,11 @@
     } else {
       // Draw district stations inside selected sub-district(s) as part of Spots layer!
       if (state.showSpotsLayer && state.railLoaded && state.selectedMuniCodes.size > 0 && k >= 6 && state.railStationGrid) {
-        drawDistrictStationsInRegions(k, tx, ty);
+        drawDistrictStationsInRegions(k, tx, ty, fast);
       }
       // Draw crisp GPS attraction pins (controlled by Spots layer toggle!)
       if (state.showSpotsLayer) {
-        drawActivePins(k, tx, ty, hover);
+        drawActivePins(k, tx, ty, hover, fast);
       }
     }
 
@@ -1462,18 +1484,71 @@
   }
 
   function getDistrictClipTarget() {
+    const prefCode = state.selectedPrefCode;
+    if (!prefCode) return null;
     const selMunis = getActiveSelectedMuniItems();
-    if (!selMunis.length) return state.prefItemByCode.get(state.selectedPrefCode) || null;
-    if (selMunis.length === 1) return selMunis[0];
-    const key = selMunis.map((m) => m.muniCode).sort().join("|");
+    const muniKey = selMunis.length ? selMunis.map((m) => m.muniCode).sort().join(",") : "";
+    const key = `${prefCode}|${muniKey}|${state.railLoaded ? 1 : 0}`;
     if (state.districtClipCache && state.districtClipCache.key === key) {
       return state.districtClipCache.target;
     }
-    const combinedPath = new Path2D();
-    for (let i = 0; i < selMunis.length; i++) {
-      combinedPath.addPath(selMunis[i].path2d);
+
+    let path2d = null;
+    let bbox = null;
+    if (!selMunis.length) {
+      const pItem = state.prefItemByCode.get(prefCode);
+      if (!pItem) return null;
+      path2d = pItem.path2d;
+      bbox = pItem.bbox;
+    } else if (selMunis.length === 1) {
+      path2d = selMunis[0].path2d;
+      bbox = selMunis[0].bbox;
+    } else {
+      const combinedPath = new Path2D();
+      for (let i = 0; i < selMunis.length; i++) {
+        combinedPath.addPath(selMunis[i].path2d);
+      }
+      path2d = combinedPath;
+      bbox = unionBboxes(selMunis.map((m) => m.bbox));
     }
-    const target = { path2d: combinedPath, bbox: unionBboxes(selMunis.map((m) => m.bbox)) };
+
+    // Pre-filter railway lines intersecting district bbox ONCE (zero per-frame 607-line scans!)
+    const lines = [];
+    if (state.railLoaded && state.railCompiledLines.length) {
+      for (let i = 0; i < state.railCompiledLines.length; i++) {
+        const l = state.railCompiledLines[i];
+        const lb = l.bbox;
+        if (lb[2] < bbox[0] || lb[0] > bbox[2] || lb[3] < bbox[1] || lb[1] > bbox[3]) continue;
+        lines.push(l);
+      }
+    }
+
+    // Pre-compute stations strictly inside selected sub-district(s) ONCE (zero per-frame isPointInPath!)
+    const stations = [];
+    if (selMunis.length && state.railLoaded && state.railStationGrid && ctx) {
+      const gx0 = Math.floor(bbox[0] / RAIL_STN_CELL);
+      const gx1 = Math.floor(bbox[2] / RAIL_STN_CELL);
+      const gy0 = Math.floor(bbox[1] / RAIL_STN_CELL);
+      const gy1 = Math.floor(bbox[3] / RAIL_STN_CELL);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const bucket = state.railStationGrid.get(`${gx},${gy}`);
+          if (!bucket) continue;
+          for (let i = 0; i < bucket.length; i++) {
+            const s = bucket[i];
+            if (s.x < bbox[0] || s.x > bbox[2] || s.y < bbox[1] || s.y > bbox[3]) continue;
+            if (ctx.isPointInPath(path2d, s.x, s.y)) {
+              stations.push(s);
+            }
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    const target = { path2d, bbox, lines, stations };
     state.districtClipCache = { key, target };
     return target;
   }
@@ -1487,84 +1562,66 @@
     return out;
   }
 
-  function drawDistrictStationsInRegions(k, tx, ty) {
-    const selMunis = getActiveSelectedMuniItems();
-    if (!selMunis.length || !state.railStationGrid) return;
+  function drawDistrictStationsInRegions(k, tx, ty, fast = false) {
     const clipTarget = getDistrictClipTarget();
-    if (!clipTarget) return;
-    const b = clipTarget.bbox;
-    const gx0 = Math.floor(b[0] / RAIL_STN_CELL);
-    const gx1 = Math.floor(b[2] / RAIL_STN_CELL);
-    const gy0 = Math.floor(b[1] / RAIL_STN_CELL);
-    const gy1 = Math.floor(b[3] / RAIL_STN_CELL);
+    if (!clipTarget || !clipTarget.stations.length) return;
+    const stns = clipTarget.stations;
 
     const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
     const fScale = getActiveFontScale();
     const px = Math.round(9.8 * fScale * 10) / 10;
     const occupied = new Set();
     let count = 0;
+    const maxLabels = k >= 35 ? 40 : 18;
 
-    for (let gx = gx0; gx <= gx1; gx++) {
-      for (let gy = gy0; gy <= gy1; gy++) {
-        const bucket = state.railStationGrid.get(`${gx},${gy}`);
-        if (!bucket) continue;
-        for (let i = 0; i < bucket.length; i++) {
-          const s = bucket[i];
-          if (s.x < b[0] || s.x > b[2] || s.y < b[1] || s.y > b[3]) continue;
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          if (!ctx.isPointInPath(clipTarget.path2d, s.x, s.y)) continue;
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (let i = 0; i < stns.length; i++) {
+      const s = stns[i];
+      const sx = s.x * k + tx;
+      const sy = s.y * k + ty;
+      if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
+      const isHub = s.lines.length >= 2;
+      const isSelStn = state.selectedRegionStationIdx === s.idx;
+      const isBatchStn = state.batchSelectedStations.has(s.key);
+      const hovT = getStationHoverT("regionRailStation", s.idx);
+      const isHovStn = hovT > 0.02;
+      if (isSelStn || isBatchStn || isHovStn) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, (isSelStn || isBatchStn) ? (11 + 2.5 * hovT) : (5.5 + 6.8 * hovT), 0, Math.PI * 2);
+        ctx.fillStyle = isBatchStn
+          ? "rgba(29, 122, 101, 0.25)"
+          : isSelStn
+            ? "rgba(200, 75, 49, 0.22)"
+            : `rgba(0, 82, 165, ${(0.24 * hovT).toFixed(3)})`;
+        ctx.fill();
+      }
+      const baseR = isHub ? 3.8 : 2.8;
+      const drawR = (isSelStn || isBatchStn) ? (6.2 + 1.4 * hovT) : (baseR + 3.2 * hovT);
+      ctx.beginPath();
+      ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
+      ctx.fillStyle = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : (hovT > 0.35 ? "#0052a5" : "#ffffff"));
+      ctx.fill();
+      ctx.lineWidth = (isSelStn || isBatchStn || hovT > 0.35) ? 2.2 : (isHub ? 1.8 : 1.4);
+      ctx.strokeStyle = (isSelStn || isBatchStn || hovT > 0.35) ? "#ffffff" : "#0052a5";
+      ctx.stroke();
 
-          const sx = s.x * k + tx;
-          const sy = s.y * k + ty;
-          if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
-          const isHub = s.lines.length >= 2;
-          const isSelStn = state.selectedRegionStationIdx === s.idx;
-          const isBatchStn = state.batchSelectedStations.has(makeStationKey(s.idx));
-          const hovT = getStationHoverT("regionRailStation", s.idx);
-          const isHovStn = hovT > 0.02;
-          if (isSelStn || isBatchStn || isHovStn) {
-            ctx.beginPath();
-            ctx.arc(sx, sy, (isSelStn || isBatchStn) ? (11 + 2.5 * hovT) : (5.5 + 6.8 * hovT), 0, Math.PI * 2);
-            ctx.fillStyle = isBatchStn
-              ? "rgba(29, 122, 101, 0.25)"
-              : isSelStn
-                ? "rgba(200, 75, 49, 0.22)"
-                : `rgba(0, 82, 165, ${(0.24 * hovT).toFixed(3)})`;
-            ctx.fill();
-          }
-          const baseR = isHub ? 3.8 : 2.8;
-          const drawR = (isSelStn || isBatchStn) ? (6.2 + 1.4 * hovT) : (baseR + 3.2 * hovT);
-          ctx.beginPath();
-          ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
-          ctx.fillStyle = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : (hovT > 0.35 ? "#0052a5" : "#ffffff"));
-          ctx.fill();
-          ctx.lineWidth = (isSelStn || isBatchStn || hovT > 0.35) ? 2.2 : (isHub ? 1.8 : 1.4);
-          ctx.strokeStyle = (isSelStn || isBatchStn || hovT > 0.35) ? "#ffffff" : "#0052a5";
-          ctx.stroke();
-
-          const maxLabels = k >= 35 ? 40 : 18;
-          if (isSelStn || isBatchStn || isHovStn || (!state.interacting && count < maxLabels && (isHub || k >= 11))) {
-            const ox = Math.floor(sx / 68);
-            const oy = Math.floor(sy / 18);
-            const oKey = `${ox},${oy}`;
-            if (isSelStn || isBatchStn || isHovStn || !occupied.has(oKey)) {
-              occupied.add(oKey);
-              count++;
-              ctx.font = `${(isSelStn || isBatchStn || isHovStn) ? 700 : 600} ${px}px ${mapFont}`;
-              ctx.textAlign = "left";
-              ctx.textBaseline = "middle";
-              ctx.lineWidth = 2.8;
-              ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-              ctx.strokeText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6), sy);
-              ctx.fillStyle = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#0052a5");
-              ctx.fillText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6), sy);
-            }
-          }
+      if (isSelStn || isBatchStn || isHovStn || (!fast && count < maxLabels && (isHub || k >= 11))) {
+        const ox = Math.floor(sx / 68);
+        const oy = Math.floor(sy / 18);
+        const oKey = `${ox},${oy}`;
+        if (isSelStn || isBatchStn || isHovStn || !occupied.has(oKey)) {
+          occupied.add(oKey);
+          count++;
+          ctx.font = `${(isSelStn || isBatchStn || isHovStn) ? 700 : 600} ${px}px ${mapFont}`;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.lineWidth = 2.8;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+          ctx.strokeText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6), sy);
+          ctx.fillStyle = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#0052a5");
+          ctx.fillText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6), sy);
         }
       }
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   function getGroupModeTargets() {
@@ -1578,10 +1635,16 @@
 
   function getGroupMapItems(groupOrList) {
     const groups = Array.isArray(groupOrList) ? groupOrList : (groupOrList ? [groupOrList] : []);
+    if (!groups.length) return { spots: [], stations: [] };
+    const gIds = groups.map((g) => g.id).join(",");
+    const cacheKey = `${state.attCacheVer}|${state.groupsCacheVer}|${getLang()}|${state.showSpotsLayer ? 1 : 0}|${gIds}`;
+    if (state.groupMapItemsCache && state.groupMapItemsCache.key === cacheKey) {
+      return state.groupMapItemsCache.data;
+    }
+
     const spotMap = new Map();
     const stationMap = new Map();
-    if (!groups.length) return { spots: [], stations: [] };
-    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+    const attById = getAttractionByIdMap();
 
     for (let gi = 0; gi < groups.length; gi++) {
       const group = groups[gi];
@@ -1612,7 +1675,9 @@
         }
       }
     }
-    return { spots: Array.from(spotMap.values()), stations: Array.from(stationMap.values()) };
+    const data = { spots: Array.from(spotMap.values()), stations: Array.from(stationMap.values()) };
+    state.groupMapItemsCache = { key: cacheKey, data };
+    return data;
   }
 
   function drawGroupMapPins(groups, k, tx, ty, hover) {
@@ -1706,7 +1771,7 @@
     ctx.lineJoin = "bevel";
     ctx.lineCap = "butt";
 
-    if (!fast && state.graticulePath) {
+    if (!fast && k < 5.0 && state.graticulePath) {
       ctx.save();
       ctx.strokeStyle = "rgba(36, 71, 110, 0.05)";
       ctx.lineWidth = 0.8 / k;
@@ -1902,6 +1967,10 @@
   }
 
   function buildVisiblePinClusters(k, tx, ty) {
+    const cKey = `${k}|${tx}|${ty}|${stageWidth}|${stageHeight}|${state.activePinsVer}`;
+    if (state.pinClusterCache && state.pinClusterCache.key === cKey) {
+      return state.pinClusterCache.clusters;
+    }
     const clusters = [];
     const mergeDistSq = 20 * 20;
     for (let i = 0; i < state.activePins.length; i++) {
@@ -1929,12 +1998,13 @@
         clusters.push({ sx, sy, items: [p] });
       }
     }
+    state.pinClusterCache = { key: cKey, clusters };
     return clusters;
   }
 
-  function drawActivePins(k, tx, ty, hover) {
+  function drawActivePins(k, tx, ty, hover, fast = false) {
     const clusters = buildVisiblePinClusters(k, tx, ty);
-    const ordered = clusters.sort((a, b) => {
+    const ordered = clusters.slice().sort((a, b) => {
       const aAct = a.items.some((p) => state.selectedMuniCodes.has(p.muniCode)) ? 2 : 0;
       const bAct = b.items.some((p) => state.selectedMuniCodes.has(p.muniCode)) ? 2 : 0;
       const aHov = hover && hover.type === "pin" && a.items.some((p) => p.id === hover.code) ? 1 : 0;
@@ -1990,7 +2060,7 @@
       }
 
       // Non-overlapping exact attraction / cluster label
-      if (!state.interacting || isAct || isHov) {
+      if (!fast || isAct || isHov) {
         const lbl = count > 1 ? `${first.shortLabel} +${count - 1}` : first.shortLabel;
         const ly = sy + (count > 1 ? 18.5 : 16.5) + (fScale - 1) * 5;
         const gx = Math.floor(sx / 76);
@@ -2231,7 +2301,7 @@
       ctx.stroke();
       ctx.strokeStyle = "#1d7a65";
       ctx.lineWidth = 2.4 / k;
-      ctx.setLineDash([7 / k, 5 / k]);
+      if (k < 24) ctx.setLineDash([7 / k, 5 / k]);
       ctx.stroke();
       ctx.restore();
       return;
@@ -2293,9 +2363,9 @@
     ctx.stroke(path);
     ctx.strokeStyle = "#1d7a65";
     ctx.lineWidth = 2.2 / k;
-    ctx.setLineDash([7 / k, 4 / k]);
+    if (k < 24) ctx.setLineDash([7 / k, 4 / k]);
     ctx.stroke(path);
-    ctx.setLineDash([]);
+    if (k < 24) ctx.setLineDash([]);
     ctx.restore();
 
     // 3. Screen-space stations & exact GPS spots inside the lasso!
@@ -2315,7 +2385,7 @@
       const sy = s.y * k + ty;
       if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
       const isHub = s.lines.length >= 2;
-      const isBatch = state.batchSelectedStations.has(makeStationKey(s.idx));
+      const isBatch = state.batchSelectedStations.has(s.key);
       const hovT = getStationHoverT("lassoStation", s.idx);
       const isHov = hovT > 0.02;
       if (!isHub && !isBatch && !isHov && k < 7) continue;
@@ -2616,26 +2686,18 @@
       const clipTarget = getDistrictClipTarget();
 
       if (clipTarget && pointInBbox(mx, my, clipTarget.bbox) && ctx.isPointInPath(clipTarget.path2d, mx, my)) {
-        // Check visible district stations first (part of Spots layer when zoomed into selected sub-district(s) at k >= 6)
-        if (state.showSpotsLayer && state.selectedMuniCodes.size > 0 && k >= 6 && state.railStationGrid) {
+        // Check visible pre-cached district stations first (zero per-station isPointInPath!)
+        if (state.showSpotsLayer && clipTarget.stations.length && k >= 6) {
           const stnHitR = (isMobileViewport() ? 14 : 10) / k;
           const stnHitRSq = stnHitR * stnHitR;
-          const cgx = Math.floor(mx / RAIL_STN_CELL);
-          const cgy = Math.floor(my / RAIL_STN_CELL);
-          const rCells = Math.ceil(stnHitR / RAIL_STN_CELL);
+          const stns = clipTarget.stations;
           let bestIdx = -1, bestD = stnHitRSq;
-          for (let dx = -rCells; dx <= rCells; dx++) {
-            for (let dy = -rCells; dy <= rCells; dy++) {
-              const bucket = state.railStationGrid.get(`${cgx + dx},${cgy + dy}`);
-              if (!bucket) continue;
-              for (let i = 0; i < bucket.length; i++) {
-                const s = bucket[i];
-                const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
-                if (d < bestD && pointInBbox(s.x, s.y, clipTarget.bbox) && ctx.isPointInPath(clipTarget.path2d, s.x, s.y)) {
-                  bestD = d;
-                  bestIdx = s.idx;
-                }
-              }
+          for (let i = 0; i < stns.length; i++) {
+            const s = stns[i];
+            const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
+            if (d < bestD) {
+              bestD = d;
+              bestIdx = s.idx;
             }
           }
           if (bestIdx !== -1) {
@@ -2741,7 +2803,9 @@
         stillMoving = true;
       }
     }
-    renderFrame();
+    if (!renderQueued) {
+      renderFrame();
+    }
     if (stillMoving) {
       state.stnHoverRaf = requestAnimationFrame(stepStationHoverAnim);
     }
@@ -2788,11 +2852,12 @@
       state.cam.k = startK + (targetK - startK) * ease;
       state.cam.tx = startTx + (targetTx - startTx) * ease;
       state.cam.ty = startTy + (targetTy - startTy) * ease;
-      renderFrame();
       if (u < 1) {
+        renderFrame();
         state.animId = requestAnimationFrame(tick);
       } else {
         state.animId = 0;
+        renderFrame();
       }
     }
     state.animId = requestAnimationFrame(tick);
@@ -3106,6 +3171,8 @@
     state.districtClipCache = null;
     state.showAllInPref = false;
     state.activePins = [];
+    state.activePinsVer++;
+    state.pinClusterCache = null;
     state.hoverTarget = null;
     hideTooltip();
 
@@ -4457,8 +4524,10 @@
   }
 
   function findStationIndexByKey(key) {
+    if (!state.rawRailStations.length || !key) return -1;
+    const exact = state.railStationIdxByKey.get(key);
+    if (exact !== undefined) return exact;
     const parsed = parseStationKey(key);
-    if (!state.rawRailStations.length) return -1;
     let bestIdx = -1;
     let bestD = Infinity;
     for (let i = 0; i < state.rawRailStations.length; i++) {
@@ -4493,6 +4562,8 @@
       }
     }
     state.groupCountByAttId = map;
+    state.groupsCacheVer++;
+    state.groupMapItemsCache = null;
   }
 
   function getGroupsContainingAttraction(aid) {
@@ -4509,7 +4580,7 @@
   function getGroupPrefCountMap(group) {
     const counts = new Map();
     if (!group || !Array.isArray(group.attractionIds)) return counts;
-    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+    const attById = getAttractionByIdMap();
     for (const aid of group.attractionIds) {
       const a = attById.get(aid);
       if (!a) continue;
@@ -4589,7 +4660,7 @@
       ...stations.map((s) => [s.x, s.y]),
     ];
     if (!pts.length && targets.length) {
-      const attById = new Map(allAttractions().map((a) => [a.id, a]));
+      const attById = getAttractionByIdMap();
       for (const g of targets) {
         for (const aid of g.attractionIds || []) {
           const a = attById.get(aid);
@@ -4783,7 +4854,7 @@
       return;
     }
 
-    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+    const attById = getAttractionByIdMap();
     const selectedGroup = state.selectedGroupId
       ? state.groups.find((g) => g.id === state.selectedGroupId)
       : null;
@@ -5204,6 +5275,8 @@
           loadMyCommunityAttractions();
         } else {
           state.groups = [];
+          state.groupsCacheVer++;
+          state.groupMapItemsCache = null;
           state.selectedGroupId = null;
           state.activeGroupMapFilterId = null;
           state.mergedCloudFavsUid = null;
@@ -5812,16 +5885,29 @@
     );
 
     const compiledStns = new Array(state.rawRailStations.length);
+    const stnIdxByKey = new Map();
+    const catBit = { shinkansen: 1, jr: 2, subway: 4, private: 8, tram: 16 };
     for (let i = 0; i < state.rawRailStations.length; i++) {
       const s = state.rawRailStations[i];
       const [px, py] = project(s[1], s[2]);
-      compiledStns[i] = { idx: i, name: s[0], x: px, y: py, lines: s[3] || [] };
+      const lines = s[3] || [];
+      const sKey = `stn:${s[0]}@${s[1]},${s[2]}`;
+      let catMask = 0;
+      for (let li = 0; li < lines.length; li++) {
+        const ll = byId.get(lines[li]);
+        if (ll && catBit[ll.cat]) catMask |= catBit[ll.cat];
+      }
+      compiledStns[i] = { idx: i, name: s[0], key: sKey, x: px, y: py, lines, catMask };
+      if (!stnIdxByKey.has(sKey)) stnIdxByKey.set(sKey, i);
     }
 
     state.railCompiledLines = compiledLines;
     state.railCompiledById = byId;
     state.railBatches = batches;
     state.railCompiledStations = compiledStns;
+    state.railStationIdxByKey = stnIdxByKey;
+    state.districtClipCache = null;
+    state.railSpotsCache = null;
     buildRailSpatialIndex();
     rebuildActiveRoutePaths();
   }
@@ -6283,7 +6369,7 @@
     ctx.lineJoin = "bevel";
     ctx.lineCap = "butt";
 
-    if (!fast && state.graticulePath) {
+    if (!fast && k < 5.0 && state.graticulePath) {
       ctx.save();
       ctx.strokeStyle = "rgba(36, 71, 110, 0.06)";
       ctx.lineWidth = 0.8 / k;
@@ -6411,7 +6497,7 @@
         ctx.strokeStyle = sl.col;
         ctx.lineWidth = 4.4 / k;
         ctx.stroke(sl.path2d);
-        if (sl.cat === "shinkansen") {
+        if (sl.cat === "shinkansen" && !fast && k < 24) {
           ctx.save();
           ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
           ctx.lineWidth = 1.4 / k;
@@ -6434,7 +6520,7 @@
           ctx.stroke(p2d);
           ctx.strokeStyle = "#d35400";
           ctx.lineWidth = 2.6 / k;
-          ctx.setLineDash([5 / k, 5 / k]);
+          if (!fast && k < 24) ctx.setLineDash([5 / k, 5 / k]);
           ctx.stroke(p2d);
           ctx.restore();
         } else {
@@ -6446,7 +6532,7 @@
           ctx.strokeStyle = col;
           ctx.lineWidth = 4.8 / k;
           ctx.stroke(p2d);
-          if (line && line.cat === "shinkansen") {
+          if (line && line.cat === "shinkansen" && !fast && k < 24) {
             ctx.save();
             ctx.strokeStyle = "rgba(255, 255, 255, 0.86)";
             ctx.lineWidth = 1.5 / k;
@@ -6513,6 +6599,8 @@
     // Spatial-grid viewport station rendering (ONLY visits visible grid cells!)
     if (state.showRailsLayer && k >= 5.0 && state.railStationGrid) {
       const showAllStns = k >= 10.5;
+      const catBitMap = { shinkansen: 1, jr: 2, subway: 4, private: 8, tram: 16 };
+      const reqBit = activeCat === "all" ? 0 : (catBitMap[activeCat] || 0);
       const gx0 = Math.floor(viewMinX / RAIL_STN_CELL);
       const gx1 = Math.floor(viewMaxX / RAIL_STN_CELL);
       const gy0 = Math.floor(viewMinY / RAIL_STN_CELL);
@@ -6527,10 +6615,7 @@
             const isHub = s.lines.length >= 2;
             if (!showAllStns && !isHub) continue;
             if (s.x < viewMinX || s.x > viewMaxX || s.y < viewMinY || s.y > viewMaxY) continue;
-            if (activeCat !== "all" && !s.lines.some((lid) => {
-              const ll = state.railCompiledById.get(lid);
-              return ll && ll.cat === activeCat;
-            })) continue;
+            if (reqBit && !(s.catMask & reqBit)) continue;
 
             const sx = s.x * k + tx;
             const sy = s.y * k + ty;
@@ -6564,7 +6649,7 @@
           if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
           const isHub = s.lines.length >= 2;
           const isSelStn = state.selectedRailStationIdx === s.idx;
-          const isBatchStn = state.batchSelectedStations.has(makeStationKey(s.idx));
+          const isBatchStn = state.batchSelectedStations.has(s.key);
 
           ctx.beginPath();
           ctx.arc(sx, sy, (isSelStn || isBatchStn) ? 6.5 : (isHub ? 4.8 : 3.6), 0, Math.PI * 2);
@@ -6682,7 +6767,7 @@
         const sy = s.y * k + ty;
         if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
         const isSelStn = state.selectedRailStationIdx === s.idx;
-        const isBatchStn = state.batchSelectedStations.has(makeStationKey(s.idx));
+        const isBatchStn = state.batchSelectedStations.has(s.key);
         const isHub = s.lines.length >= 2;
         const baseR = isSelStn ? 6.5 : (isHub ? 4.4 : 3.2);
         const drawR = baseR + 3.4 * hovT;
@@ -6750,7 +6835,14 @@
 
   function getContextualRailwaySpots() {
     const activeRoute = state.routeVariants[state.routeActiveVariant] || null;
-    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+    const routeKey = activeRoute ? `${state.routeOriginIdx}:${state.routeDestIdx}:${state.routeActiveVariant}:${activeRoute.key || ""}` : "";
+    const lineKey = state.selectedRailLineIds.size ? Array.from(state.selectedRailLineIds).sort((a, b) => a - b).join(",") : "";
+    const cacheKey = `${state.attCacheVer}|${getLang()}|${state.railLoaded ? 1 : 0}|${routeKey}|${state.selectedRailStationIdx ?? ""}|${lineKey}|${state.railOpFilter}`;
+    if (state.railSpotsCache && state.railSpotsCache.key === cacheKey) {
+      return state.railSpotsCache.spots;
+    }
+
+    const attById = getAttractionByIdMap();
     const picked = new Map();
 
     const addById = (aid) => {
@@ -6793,7 +6885,9 @@
       }
     }
 
-    return Array.from(picked.values());
+    const spots = Array.from(picked.values());
+    state.railSpotsCache = { key: cacheKey, spots };
+    return spots;
   }
 
   function drawRailwayNearbySpots(k, tx, ty, hover) {
@@ -7758,7 +7852,7 @@
       return;
     }
 
-    const attById = new Map(allAttractions().map((a) => [a.id, a]));
+    const attById = getAttractionByIdMap();
 
     // View C: Selected Station (reuses shared inline Station Detail Panel!)
     if (state.selectedRailStationIdx != null) {
