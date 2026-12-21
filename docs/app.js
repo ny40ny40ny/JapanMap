@@ -86,6 +86,12 @@
     appMode: "attractions", // 'attractions' | 'railway'
     showSpotsLayer: true,
     showRailsLayer: true,
+    showAirportsLayer: true,
+    rawAirports: [],
+    compiledAirports: [],
+    airportByIata: new Map(),
+    selectedAirportIata: null,
+    airportWikiCache: new Map(),
     mode: "japan", // 'japan' | 'prefecture' | 'favorites' | 'groups'
     activeRegion: "all",
     selectedPrefCode: null,
@@ -280,6 +286,7 @@
     btnToggleIslands: document.getElementById("btn-toggle-islands"),
     btnLayerSpots: document.getElementById("btn-layer-spots"),
     btnLayerRails: document.getElementById("btn-layer-rails"),
+    btnLayerAirports: document.getElementById("btn-layer-airports"),
     btnLassoDraw: document.getElementById("btn-lasso-draw"),
     pickGpsBanner: document.getElementById("pick-gps-banner"),
     btnPickGpsCancel: document.getElementById("btn-pick-gps-cancel"),
@@ -533,7 +540,10 @@
     }
     updateBreadcrumb();
     updateGroupFilterBanner();
-    if (state.appMode === "railway" && state.mode !== "favorites" && state.mode !== "groups") {
+    if (state.selectedAirportIata && !el.drawer.classList.contains("closed")) {
+      const a = state.airportByIata.get(state.selectedAirportIata);
+      if (a) renderAirportDetailInDrawer(a);
+    } else if (state.appMode === "railway" && state.mode !== "favorites" && state.mode !== "groups") {
       if (!el.drawer.classList.contains("closed")) {
         renderRailwayDrawer();
       }
@@ -897,6 +907,465 @@
     if (state.selectedPrefCode) {
       rebuildActivePins(state.selectedPrefCode);
     }
+    compileAllAirports();
+  }
+
+  /* -------------------- Commercial Passenger Airports Layer (83 Japan Airports) -------------------- */
+  function airportName(a) {
+    if (!a) return "";
+    const lang = i18n() ? i18n().getLang() : "zh-TW";
+    if (lang === "en") return a.nameEn || a.nameZh;
+    if (lang === "ja") return a.nameJa || a.nameZh;
+    return a.nameZh || a.nameJa;
+  }
+
+  function airportTierLabel(tier) {
+    if (tier === "hub") return t("airport.tierHub");
+    if (tier === "intl") return t("airport.tierIntl");
+    return t("airport.tierDom");
+  }
+
+  function compileAllAirports() {
+    const out = [];
+    const byIata = new Map();
+    for (let i = 0; i < state.rawAirports.length; i++) {
+      const a = state.rawAirports[i];
+      if (!a || typeof a.lon !== "number" || typeof a.lat !== "number") continue;
+      const [x, y] = project(a.lon, a.lat);
+      const item = { ...a, x, y };
+      out.push(item);
+      byIata.set(item.iata, item);
+    }
+    state.compiledAirports = out;
+    state.airportByIata = byIata;
+  }
+
+  function isAirportVisible(a, k) {
+    if (!state.showAirportsLayer) return false;
+    if (state.selectedAirportIata === a.iata) return true;
+    // In nationwide zoomed-out view, Okinawa sits inside the inset box
+    if (a.prefCode === "47" && k < 2.2 && state.mode !== "prefecture") return false;
+    if (state.appMode === "attractions" && state.mode === "prefecture" && state.selectedPrefCode) {
+      if (a.prefCode === state.selectedPrefCode) return true;
+      if (a.tier === "hub") return true;
+      if (a.tier === "intl") return k >= 2.2;
+      return k >= 3.8;
+    }
+    if (a.tier === "hub") return true;
+    if (a.tier === "intl") return k >= 1.9;
+    return k >= 3.4;
+  }
+
+  function drawAirplaneGlyph(sx, sy, s) {
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(-0.62); // crisp takeoff angle
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 1.05);
+    ctx.lineTo(s * 0.22, -s * 0.3);
+    ctx.lineTo(s * 1.05, s * 0.14);
+    ctx.lineTo(s * 1.05, s * 0.36);
+    ctx.lineTo(s * 0.22, s * 0.18);
+    ctx.lineTo(s * 0.18, s * 0.72);
+    ctx.lineTo(s * 0.52, s * 0.94);
+    ctx.lineTo(s * 0.52, s * 1.08);
+    ctx.lineTo(0, s * 0.94);
+    ctx.lineTo(-s * 0.52, s * 1.08);
+    ctx.lineTo(-s * 0.52, s * 0.94);
+    ctx.lineTo(-s * 0.18, s * 0.72);
+    ctx.lineTo(-s * 0.22, s * 0.18);
+    ctx.lineTo(-s * 1.05, s * 0.36);
+    ctx.lineTo(-s * 1.05, s * 0.14);
+    ctx.lineTo(-s * 0.22, -s * 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawAirportsLayer(k, tx, ty, fast = false) {
+    if (!state.showAirportsLayer || !state.compiledAirports.length) return;
+    const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
+    const fScale = getActiveFontScale();
+    const lblPx = Math.round(10.2 * fScale * 10) / 10;
+    const occupied = new Set();
+
+    // Draw in reverse order (dom -> intl -> hub) so major hubs always sit cleanly on top
+    for (let i = state.compiledAirports.length - 1; i >= 0; i--) {
+      const a = state.compiledAirports[i];
+      if (!isAirportVisible(a, k)) continue;
+      const sx = a.x * k + tx;
+      const sy = a.y * k + ty;
+      if (sx < -28 || sx > stageWidth + 28 || sy < 40 || sy > stageHeight + 28) continue;
+
+      const isHub = a.tier === "hub";
+      const isSel = state.selectedAirportIata === a.iata;
+      const hovT = getStationHoverT("airport", a.iata);
+      const isHov = hovT > 0.02;
+
+      if (isSel || isHov || isHub) {
+        ctx.beginPath();
+        const haloR = isSel ? (13.5 + 2.5 * hovT) : (isHub ? (10.5 + 4.8 * hovT) : (7.5 + 5.5 * hovT));
+        ctx.arc(sx, sy, haloR, 0, Math.PI * 2);
+        ctx.fillStyle = isSel
+          ? "rgba(200, 75, 49, 0.24)"
+          : `rgba(2, 132, 199, ${(isHov ? (0.18 + 0.14 * hovT) : 0.16).toFixed(3)})`;
+        ctx.fill();
+      }
+
+      const baseR = isHub ? 8.2 : (a.tier === "intl" ? 6.8 : 5.8);
+      const drawR = isSel ? (9.4 + 1.4 * hovT) : (baseR + 2.6 * hovT);
+      ctx.beginPath();
+      ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
+      ctx.fillStyle = isSel ? "#c84b31" : (isHub ? "#0284c7" : "#0369a1");
+      ctx.fill();
+      ctx.lineWidth = (isSel || isHov) ? 2.2 : 1.7;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      drawAirplaneGlyph(sx, sy, drawR * 0.56);
+
+      if (isSel || isHov || !fast) {
+        const showFullName = isSel || isHov || k >= 4.2 || (state.mode === "prefecture" && a.prefCode === state.selectedPrefCode && k >= 2.6);
+        const text = showFullName ? `${a.iata} ${airportName(a)}` : a.iata;
+        const gx = Math.floor(sx / (showFullName ? 84 : 44));
+        const gy = Math.floor((sy + 14) / 18);
+        const oKey = `${gx},${gy}`;
+        if (isSel || isHov || !occupied.has(oKey)) {
+          occupied.add(oKey);
+          ctx.font = `700 ${lblPx}px ${mapFont}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineWidth = 3.2;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+          ctx.strokeText(text, sx, sy + drawR + 8.5);
+          ctx.fillStyle = isSel ? "#c84b31" : "#035388";
+          ctx.fillText(text, sx, sy + drawR + 8.5);
+        }
+      }
+    }
+  }
+
+  function hitTestAirports(sx, sy) {
+    if (!state.showAirportsLayer || !state.compiledAirports.length) return null;
+    const { k, tx, ty } = state.cam;
+    const hitR = isMobileViewport() ? 17 : 13;
+    const hitRSq = hitR * hitR;
+    // Hubs are first in compiledAirports so check front-to-back to give hubs priority
+    for (let i = 0; i < state.compiledAirports.length; i++) {
+      const a = state.compiledAirports[i];
+      if (!isAirportVisible(a, k)) continue;
+      const dx = sx - (a.x * k + tx);
+      const dy = sy - (a.y * k + ty);
+      if (dx * dx + dy * dy <= hitRSq) {
+        return { type: "airport", code: a.iata, airport: a };
+      }
+    }
+    return null;
+  }
+
+  const AIRPORT_WIKI_STORAGE_KEY = "japanmap_airport_wiki_v1";
+
+  function loadAirportWikiFromStorage(cacheKey) {
+    if (state.airportWikiCache.has(cacheKey)) return state.airportWikiCache.get(cacheKey);
+    try {
+      const raw = localStorage.getItem(AIRPORT_WIKI_STORAGE_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (obj && obj[cacheKey]) {
+        state.airportWikiCache.set(cacheKey, obj[cacheKey]);
+        return obj[cacheKey];
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveAirportWikiToStorage(cacheKey, entry) {
+    state.airportWikiCache.set(cacheKey, entry);
+    try {
+      let store = {};
+      const raw = localStorage.getItem(AIRPORT_WIKI_STORAGE_KEY);
+      if (raw) store = JSON.parse(raw) || {};
+      store[cacheKey] = entry;
+      const keys = Object.keys(store);
+      if (keys.length > 90) keys.slice(0, keys.length - 90).forEach((k) => delete store[k]);
+      localStorage.setItem(AIRPORT_WIKI_STORAGE_KEY, JSON.stringify(store));
+    } catch (_) {}
+  }
+
+  async function fetchAirportWikiInfo(a, lang) {
+    const cacheKey = `${a.iata}::${lang}`;
+    const cached = loadAirportWikiFromStorage(cacheKey);
+    if (cached) return cached;
+
+    const wantLang = lang === "en" ? "en" : (lang === "ja" ? "ja" : "zh");
+    const fetchJson = async (url) => {
+      const resp = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!resp.ok) return null;
+      return resp.json();
+    };
+
+    try {
+      const titleParams = new URLSearchParams({
+        action: "query",
+        format: "json",
+        origin: "*",
+        redirects: "1",
+        titles: a.wikiJa || a.nameJa,
+        prop: "pageimages|extracts|langlinks|info",
+        piprop: "thumbnail|original",
+        pithumbsize: "800",
+        exintro: "1",
+        explaintext: "1",
+        exsentences: "3",
+        inprop: "url",
+      });
+      if (wantLang !== "ja") titleParams.set("lllang", wantLang);
+      const data = await fetchJson(`https://ja.wikipedia.org/w/api.php?${titleParams.toString()}`);
+      const pages = data && data.query && data.query.pages ? Object.values(data.query.pages) : [];
+      const jaPage = pages.find((p) => !p.missing);
+      if (!jaPage) {
+        const emptyRes = { found: false };
+        saveAirportWikiToStorage(cacheKey, emptyRes);
+        return emptyRes;
+      }
+
+      let thumb = (jaPage.thumbnail && jaPage.thumbnail.source) || "";
+      let origImg = (jaPage.original && jaPage.original.source) || thumb;
+      let extract = (jaPage.extract || "").trim();
+      let wikiUrl = jaPage.fullurl || `https://ja.wikipedia.org/wiki/${encodeURIComponent(jaPage.title || "")}`;
+      let sourceLang = "ja";
+
+      const ll = Array.isArray(jaPage.langlinks) && jaPage.langlinks.length ? jaPage.langlinks[0] : null;
+      const targetTitle = ll && (ll["*"] || ll.title);
+      if (wantLang !== "ja" && targetTitle) {
+        const locParams = new URLSearchParams({
+          action: "query",
+          format: "json",
+          origin: "*",
+          titles: targetTitle,
+          prop: "extracts|pageimages|info",
+          exintro: "1",
+          explaintext: "1",
+          exsentences: "3",
+          piprop: "thumbnail|original",
+          pithumbsize: "800",
+          inprop: "url",
+        });
+        if (wantLang === "zh") locParams.set("variant", "zh-tw");
+        const locData = await fetchJson(`https://${wantLang}.wikipedia.org/w/api.php?${locParams.toString()}`);
+        const lPages = locData && locData.query && locData.query.pages ? Object.values(locData.query.pages) : [];
+        const lp = lPages.find((p) => !p.missing);
+        if (lp) {
+          if (lp.extract && lp.extract.trim()) {
+            extract = lp.extract.trim();
+            sourceLang = wantLang;
+          }
+          if (lp.fullurl) wikiUrl = lp.fullurl;
+          if (!thumb && lp.thumbnail && lp.thumbnail.source) thumb = lp.thumbnail.source;
+          if (!origImg && lp.original && lp.original.source) origImg = lp.original.source;
+        }
+      }
+
+      const result = {
+        found: Boolean(thumb || extract),
+        title: jaPage.title || airportName(a),
+        thumb,
+        origImg: origImg || thumb,
+        extract,
+        wikiUrl,
+        sourceLang,
+      };
+      saveAirportWikiToStorage(cacheKey, result);
+      return result;
+    } catch (_) {
+      return { found: false };
+    }
+  }
+
+  function findNearestStationsForAirport(a, maxKm = 8.0, limit = 6) {
+    if (!state.railLoaded || !state.rawRailStations.length) return [];
+    const hits = [];
+    for (let i = 0; i < state.rawRailStations.length; i++) {
+      const r = state.rawRailStations[i];
+      if (Math.abs(r[2] - a.lat) > 0.1 || Math.abs(r[1] - a.lon) > 0.12) continue;
+      const dKm = haversineKm(a.lon, a.lat, r[1], r[2]);
+      if (dKm <= maxKm) {
+        const sObj = state.railCompiledStations[i];
+        if (sObj) hits.push({ dKm, stn: sObj });
+      }
+    }
+    hits.sort((x, y) => x.dKm - y.dKm);
+    return hits.slice(0, limit);
+  }
+
+  function selectAirport(iata, opts = { pan: true }) {
+    const a = state.airportByIata.get(iata);
+    if (!a) return;
+    if (!state.showAirportsLayer) {
+      state.showAirportsLayer = true;
+      if (el.btnLayerAirports) el.btnLayerAirports.classList.add("active");
+    }
+    state.selectedAirportIata = a.iata;
+    openDrawer();
+    if (opts.pan) {
+      const targetK = Math.max(state.cam.k, 10);
+      const insets = getViewportInsets(true);
+      const centerX = (stageWidth - insets.right) / 2;
+      const centerY = insets.top + (stageHeight - insets.top - insets.bottom) / 2;
+      animateCameraTo(targetK, centerX - targetK * a.x, centerY - targetK * a.y, 340);
+    }
+    renderAirportDetailInDrawer(a);
+    scheduleRender();
+  }
+
+  function renderAirportDetailInDrawer(a) {
+    if (!a) return;
+    el.districtStrip.classList.add("hidden");
+    el.drawerBody.scrollTop = 0;
+    if (el.drawerScrollWrap) el.drawerScrollWrap.scrollTop = 0;
+
+    const pref = state.prefByCode.get(a.prefCode);
+    const pTitle = pref ? prefName(pref) : "";
+    el.drawerKicker.textContent = `${t("airport.kicker")} · ${a.iata} / ${a.icao}`;
+    el.drawerTitle.textContent = `✈️ ${airportName(a)}`;
+    el.drawerSubtitle.textContent = `${pTitle ? `${pTitle} · ` : ""}${airportTierLabel(a.tier)}`;
+
+    // Nearby attractions within 25 km
+    const nearbyAtts = [];
+    const all = allAttractions();
+    for (let i = 0; i < all.length; i++) {
+      const att = all[i];
+      if (typeof att.lat !== "number" || typeof att.lon !== "number") continue;
+      if (Math.abs(att.lat - a.lat) > 0.25 || Math.abs(att.lon - a.lon) > 0.3) continue;
+      const dKm = haversineKm(a.lon, a.lat, att.lon, att.lat);
+      if (dKm <= 25) nearbyAtts.push({ dKm, att });
+    }
+    nearbyAtts.sort((x, y) => x.dKm - y.dKm);
+    const topAtts = nearbyAtts.slice(0, 8);
+
+    const buildAccessHtml = () => {
+      if (!state.railLoaded) {
+        return `<div class="stn-wiki-loading"><span class="stn-wiki-spinner"></span><span>${escapeHtml(t("airport.accessLoading"))}</span></div>`;
+      }
+      const nearStns = findNearestStationsForAirport(a, 8.0, 6);
+      if (!nearStns.length) {
+        return `<p class="stn-wiki-empty" style="margin:6px 0 12px">${escapeHtml(t("airport.accessEmpty"))}</p>`;
+      }
+      return nearStns.map(({ dKm, stn }) => {
+        const distTxt = dKm < 1 ? `${Math.round(dKm * 1000)} m` : `${dKm.toFixed(1)} km`;
+        const lineNames = stn.lines.slice(0, 3).map((lid) => state.railCompiledById.get(lid)?.name).filter(Boolean).join(" · ");
+        return `
+          <button type="button" class="airport-stn-card" data-airport-stn="${stn.idx}">
+            <div>
+              <div class="airport-stn-name">🚉 ${escapeHtml(stn.name)}</div>
+              ${lineNames ? `<div class="airport-stn-lines">${escapeHtml(lineNames)}${stn.lines.length > 3 ? ` +${stn.lines.length - 3}` : ""}</div>` : ""}
+            </div>
+            <span class="airport-stn-dist">${escapeHtml(distTxt)}</span>
+          </button>
+        `;
+      }).join("");
+    };
+
+    const nearStnCount = state.railLoaded ? findNearestStationsForAirport(a, 8.0, 6).length : "…";
+
+    el.drawerBody.innerHTML = `
+      <div class="group-detail-bar">
+        <button type="button" class="small-action-btn" id="btn-airport-focus">⌖ ${escapeHtml(t("airport.focusBtn"))}</button>
+        <div class="group-detail-actions">
+          ${pref ? `<button type="button" class="group-icon-btn" id="btn-airport-pref">🗾 ${escapeHtml(t("airport.explorePrefBtn"))}</button>` : ""}
+          <button type="button" class="group-icon-btn" id="btn-airport-close">${escapeHtml(t("airport.backBtn"))}</button>
+        </div>
+      </div>
+      <div class="airport-meta-row">
+        <span class="airport-code-pill">IATA ${escapeHtml(a.iata)}</span>
+        <span class="airport-code-pill">ICAO ${escapeHtml(a.icao)}</span>
+        <span class="airport-tier-pill${a.tier === "hub" ? " hub" : ""}">${escapeHtml(airportTierLabel(a.tier))}</span>
+      </div>
+      <div class="stn-wiki-card" id="airport-wiki-card" data-airport-iata="${escapeHtml(a.iata)}">
+        <div class="stn-wiki-loading">
+          <span class="stn-wiki-spinner"></span>
+          <span>${escapeHtml(t("airport.wikiLoading"))}</span>
+        </div>
+      </div>
+      <div class="drawer-section-bar" style="margin-top:8px;">
+        <h3 id="airport-access-heading">${escapeHtml(t("airport.accessHeading", { n: nearStnCount }))}</h3>
+      </div>
+      <div id="airport-access-list">${buildAccessHtml()}</div>
+      ${topAtts.length ? `
+        <div class="drawer-section-bar" style="margin-top:10px;">
+          <h3>${escapeHtml(t("airport.nearbyHeading", { n: topAtts.length }))}</h3>
+        </div>
+        ${topAtts.map((entry) => {
+          const distTxt = entry.dKm < 1 ? `${Math.round(entry.dKm * 1000)} m` : `${entry.dKm.toFixed(1)} km`;
+          return `<div class="rail-near-card-wrap"><span class="rail-near-dist">✈️ ${escapeHtml(distTxt)}</span>${buildCardHtml(entry.att, true)}</div>`;
+        }).join("")}
+      ` : ""}
+    `;
+
+    const bindAccessStns = () => {
+      el.drawerBody.querySelectorAll("[data-airport-stn]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sIdx = Number(btn.dataset.airportStn);
+          setAppMode("railway").then(() => selectRailStation(sIdx, { pan: true }));
+        });
+      });
+    };
+
+    document.getElementById("btn-airport-focus").addEventListener("click", () => {
+      const targetK = Math.max(state.cam.k, 14);
+      const insets = getViewportInsets(true);
+      const centerX = (stageWidth - insets.right) / 2;
+      const centerY = insets.top + (stageHeight - insets.top - insets.bottom) / 2;
+      animateCameraTo(targetK, centerX - targetK * a.x, centerY - targetK * a.y, 340);
+    });
+    const prefBtn = document.getElementById("btn-airport-pref");
+    if (prefBtn) {
+      prefBtn.addEventListener("click", () => {
+        state.selectedAirportIata = null;
+        setAppMode("attractions").then(() => selectPrefecture(a.prefCode));
+      });
+    }
+    document.getElementById("btn-airport-close").addEventListener("click", () => {
+      state.selectedAirportIata = null;
+      if (state.appMode === "railway") renderRailwayDrawer();
+      else if (state.appMode === "groups") renderGroupsDrawer();
+      else if (state.selectedPrefCode) renderPrefectureDrawer();
+      else closeDrawer();
+      scheduleRender();
+    });
+    bindAccessStns();
+    if (topAtts.length) bindCardEvents(el.drawerBody);
+
+    // Lazy-load rail network silently if not yet loaded, then populate nearest stations!
+    if (!state.railLoaded && !state.railLoading) {
+      ensureRailwayDataLoaded({ silent: true }).then(() => {
+        if (state.selectedAirportIata !== a.iata) return;
+        const listEl = document.getElementById("airport-access-list");
+        const headEl = document.getElementById("airport-access-heading");
+        if (listEl) {
+          listEl.innerHTML = buildAccessHtml();
+          bindAccessStns();
+        }
+        if (headEl) {
+          headEl.textContent = t("airport.accessHeading", { n: findNearestStationsForAirport(a, 8.0, 6).length });
+        }
+      });
+    }
+
+    // Async fetch Wikipedia airport photo & localized summary
+    const curLang = i18n() ? i18n().getLang() : "zh-TW";
+    fetchAirportWikiInfo(a, curLang).then((info) => {
+      const card = document.getElementById("airport-wiki-card");
+      if (!card || card.dataset.airportIata !== a.iata) return;
+      card.innerHTML = renderStationWikiCardHtml(info, airportName(a), a.lat, a.lon);
+      const heroBtn = document.getElementById("btn-stn-wiki-hero");
+      if (heroBtn && info && (info.origImg || info.thumb)) {
+        heroBtn.addEventListener("click", () => {
+          openLightbox([info.origImg || info.thumb], 0, `${airportName(a)} (${a.iata})`);
+        });
+      }
+    });
   }
 
   function rebuildMuniBatch(prefCode) {
@@ -1471,6 +1940,11 @@
       }
     }
 
+    // Commercial Passenger Airports Layer (83 Japan airports — crisp aviation badges!)
+    if (state.showAirportsLayer) {
+      drawAirportsLayer(k, tx, ty, fast);
+    }
+
     // Freehand Lasso Region Overlay (clipped railways + inside spots & stations!)
     if (state.lassoDrawing || state.lassoPath2d) {
       drawLassoOverlay(k, tx, ty, hover);
@@ -1960,6 +2434,11 @@
       drawGroupMapPins(targetGroups, k, tx, ty, hover);
     }
 
+    // Commercial Passenger Airports Layer in Group Mode too!
+    if (state.showAirportsLayer) {
+      drawAirportsLayer(k, tx, ty, fast);
+    }
+
     // Okinawa Inset when zoomed out
     if (k < 2.2) {
       drawOkinawaInset(hover && hover.type === "grpOkinawa", true);
@@ -1975,6 +2454,9 @@
         return { type: "grpOkinawa", code: "47" };
       }
     }
+
+    const apHitGrp = hitTestAirports(sx, sy);
+    if (apHitGrp) return apHitGrp;
 
     const targetGroups = getGroupModeTargets();
     if (targetGroups.length) {
@@ -2728,6 +3210,10 @@
       }
     }
 
+    // 1b. Commercial Passenger Airports (always crisp & clickable when Airports layer is ON!)
+    const apHit = hitTestAirports(sx, sy);
+    if (apHit) return apHit;
+
     // 2. Active GPS attraction pins (clustered screen-space — generous hit radius!)
     if (isPrefMode && state.showSpotsLayer) {
       const hitR = isMobileViewport() ? 18 : 14;
@@ -2843,6 +3329,9 @@
     }
     if (hit.type === "grpStn") {
       return `grpStn:${hit.code}`;
+    }
+    if (hit.type === "airport") {
+      return `airport:${hit.code}`;
     }
     return null;
   }
@@ -3016,6 +3505,7 @@
     state.selectedMuniCodes.clear();
     if (initialMuniCode) state.selectedMuniCodes.add(initialMuniCode);
     state.selectedRegionStationIdx = null;
+    state.selectedAirportIata = null;
     state.districtClipCache = null;
     state.includeIslands = false;
     state.showAllInPref = !initialMuniCode;
@@ -3079,6 +3569,7 @@
     if (!m) return;
 
     state.selectedRegionStationIdx = null;
+    state.selectedAirportIata = null;
     state.districtClipCache = null;
     if (opts.multi) {
       if (state.selectedMuniCodes.has(muniCode)) {
@@ -3234,6 +3725,7 @@
     state.selectedMuniCode = null;
     state.selectedMuniCodes.clear();
     state.selectedRegionStationIdx = null;
+    state.selectedAirportIata = null;
     state.districtClipCache = null;
     state.showAllInPref = false;
     state.activePins = [];
@@ -3471,6 +3963,16 @@
   }
 
   function buildTooltipHtml(hit) {
+    if (hit.type === "airport" && hit.airport) {
+      const a = hit.airport;
+      const pref = state.prefByCode.get(a.prefCode);
+      const pName = pref ? prefName(pref) : "";
+      return `
+        <div class="tt-title">✈️ ${escapeHtml(airportName(a))} <span class="tt-ja">${escapeHtml(a.iata)}</span></div>
+        <div class="tt-sub">${escapeHtml(pName ? `${pName} · ` : "")}${escapeHtml(airportTierLabel(a.tier))} · ${escapeHtml(a.icao)}</div>
+        <div class="tt-badge">${escapeHtml(t("airport.tooltipCta"))}</div>
+      `;
+    }
     if (hit.type === "grpSpot" && hit.spot) {
       const a = hit.spot.att;
       return `
@@ -3603,6 +4105,10 @@
     if (!hit) return;
     hideTooltip();
     const isMulti = Boolean(opts.multi);
+    if (hit.type === "airport" && hit.airport) {
+      selectAirport(hit.airport.iata, { pan: false });
+      return;
+    }
     if (hit.type === "grpSpot" && hit.spot) {
       openAttractionDetail(hit.spot.id);
       return;
@@ -5867,8 +6373,8 @@
     railLoadPromise = (async () => {
       try {
         const [linesPayload, stationsArr] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1797835997").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1797835997").then((r) => r.json()),
+          fetch("./data/rail_lines.json?v=1797848375").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797848375").then((r) => r.json()),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -6888,6 +7394,11 @@
       drawRailwayNearbySpots(k, tx, ty, hover);
     }
 
+    // Commercial Passenger Airports Layer in Railway Mode too!
+    if (state.showAirportsLayer) {
+      drawAirportsLayer(k, tx, ty, fast);
+    }
+
     // Okinawa Inset Box in nationwide zoom
     if (k < 2.2) {
       drawOkinawaInset(hover && hover.type === "railOkinawa", true);
@@ -7033,6 +7544,10 @@
         return { type: "railOkinawa", code: "47" };
       }
     }
+
+    // 1a. Commercial Passenger Airports in Railway Mode
+    const apHitRail = hitTestAirports(sx, sy);
+    if (apHitRail) return apHitRail;
 
     // 1b. Contextual Nearby Attractions GPS Pins in Railway Mode (clickable to open Detail Page!)
     if (state.showSpotsLayer) {
@@ -8424,6 +8939,16 @@
     }
 
     if (state.appMode === "railway" && state.railLoaded) {
+      const airportHits = state.compiledAirports
+        .filter(
+          (a) =>
+            a.iata.toLowerCase().includes(q) ||
+            a.icao.toLowerCase().includes(q) ||
+            a.nameZh.toLowerCase().includes(q) ||
+            a.nameJa.toLowerCase().includes(q) ||
+            a.nameEn.toLowerCase().includes(q)
+        )
+        .slice(0, 5);
       const lineHits = state.railCompiledLines
         .filter((l) => l.name.toLowerCase().includes(q) || l.op.toLowerCase().includes(q))
         .slice(0, 7);
@@ -8432,13 +8957,28 @@
         .sort((a, b) => b.lines.length - a.lines.length)
         .slice(0, 8);
 
-      if (!lineHits.length && !stnHits.length) {
+      if (!airportHits.length && !lineHits.length && !stnHits.length) {
         el.searchDropdown.innerHTML = `<div class="search-empty">${escapeHtml(t("rail.noResults", { query: rawQuery }))}</div>`;
         el.searchDropdown.classList.remove("hidden");
         return;
       }
 
       const html = [];
+      if (airportHits.length) {
+        html.push(`<div class="search-group-title">${escapeHtml(t("search.groupAirports"))}</div>`);
+        for (const a of airportHits) {
+          const pref = state.prefByCode.get(a.prefCode);
+          html.push(`
+            <button class="search-item" data-search-airport="${escapeHtml(a.iata)}">
+              <div class="search-badge-pref" style="background:#0284c7;color:#fff">✈️</div>
+              <div class="search-item-info">
+                <div class="search-item-title">${escapeHtml(airportName(a))} <span style="opacity:.65;font-weight:700">${escapeHtml(a.iata)}</span></div>
+                <div class="search-item-sub">${escapeHtml(pref ? prefName(pref) : "")} · ${escapeHtml(airportTierLabel(a.tier))}</div>
+              </div>
+            </button>
+          `);
+        }
+      }
       if (lineHits.length) {
         html.push(`<div class="search-group-title">${escapeHtml(t("rail.groupLines"))}</div>`);
         for (const l of lineHits) {
@@ -8470,6 +9010,14 @@
       el.searchDropdown.innerHTML = html.join("");
       el.searchDropdown.classList.remove("hidden");
 
+      el.searchDropdown.querySelectorAll("[data-search-airport]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          el.searchDropdown.classList.add("hidden");
+          if (el.searchWrap) el.searchWrap.classList.remove("mobile-open");
+          if (el.btnMobileSearch) el.btnMobileSearch.classList.remove("active");
+          selectAirport(btn.dataset.searchAirport, { pan: true });
+        });
+      });
       el.searchDropdown.querySelectorAll("[data-search-rline]").forEach((btn) => {
         btn.addEventListener("click", () => {
           el.searchDropdown.classList.add("hidden");
@@ -8488,6 +9036,17 @@
       });
       return;
     }
+
+    const airportHits = state.compiledAirports
+      .filter(
+        (a) =>
+          a.iata.toLowerCase().includes(q) ||
+          a.icao.toLowerCase().includes(q) ||
+          a.nameZh.toLowerCase().includes(q) ||
+          a.nameJa.toLowerCase().includes(q) ||
+          a.nameEn.toLowerCase().includes(q)
+      )
+      .slice(0, 5);
 
     const prefHits = state.prefectures
       .filter(
@@ -8516,13 +9075,28 @@
       )
       .slice(0, 8);
 
-    if (!prefHits.length && !attHits.length) {
+    if (!airportHits.length && !prefHits.length && !attHits.length) {
       el.searchDropdown.innerHTML = `<div class="search-empty">${escapeHtml(t("search.noResults", { query: rawQuery }))}</div>`;
       el.searchDropdown.classList.remove("hidden");
       return;
     }
 
     const html = [];
+    if (airportHits.length) {
+      html.push(`<div class="search-group-title">${escapeHtml(t("search.groupAirports"))}</div>`);
+      for (const a of airportHits) {
+        const pref = state.prefByCode.get(a.prefCode);
+        html.push(`
+          <button class="search-item" data-search-airport="${escapeHtml(a.iata)}">
+            <div class="search-badge-pref" style="background:#0284c7;color:#fff">✈️</div>
+            <div class="search-item-info">
+              <div class="search-item-title">${escapeHtml(airportName(a))} <span style="opacity:.65;font-weight:700">${escapeHtml(a.iata)}</span></div>
+              <div class="search-item-sub">${escapeHtml(pref ? prefName(pref) : "")} · ${escapeHtml(airportTierLabel(a.tier))}</div>
+            </div>
+          </button>
+        `);
+      }
+    }
     if (prefHits.length) {
       html.push(`<div class="search-group-title">${escapeHtml(t("search.groupPrefectures"))}</div>`);
       for (const p of prefHits) {
@@ -8564,6 +9138,14 @@
     el.searchDropdown.innerHTML = html.join("");
     el.searchDropdown.classList.remove("hidden");
 
+    el.searchDropdown.querySelectorAll("[data-search-airport]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        el.searchDropdown.classList.add("hidden");
+        if (el.searchWrap) el.searchWrap.classList.remove("mobile-open");
+        if (el.btnMobileSearch) el.btnMobileSearch.classList.remove("active");
+        selectAirport(btn.dataset.searchAirport, { pan: true });
+      });
+    });
     el.searchDropdown.querySelectorAll("[data-search-pref]").forEach((btn) => {
       btn.addEventListener("click", () => {
         el.searchDropdown.classList.add("hidden");
@@ -8739,6 +9321,16 @@
         } else {
           scheduleRender();
         }
+      });
+    }
+    if (el.btnLayerAirports) {
+      el.btnLayerAirports.addEventListener("click", () => {
+        state.showAirportsLayer = !state.showAirportsLayer;
+        el.btnLayerAirports.classList.toggle("active", state.showAirportsLayer);
+        if (!state.showAirportsLayer && state.selectedAirportIata) {
+          state.selectedAirportIata = null;
+        }
+        scheduleRender();
       });
     }
     if (el.btnLassoDraw) {
@@ -9318,10 +9910,11 @@
   /* -------------------- Bootstrap -------------------- */
   async function init() {
     try {
-      const [prefGeo, prefs, attractions, userStore] = await Promise.all([
+      const [prefGeo, prefs, attractions, airports, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797835997").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797835997").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797848375").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797848375").then((r) => r.json()),
+        fetch("./data/airports.json?v=1797848375").then((r) => r.json()).catch(() => []),
         Promise.resolve(loadWebStore()),
       ]);
 
@@ -9329,6 +9922,7 @@
       state.prefectures = prefs;
       prefs.forEach((p) => state.prefByCode.set(p.code, p));
       state.baseAttractions = attractions;
+      state.rawAirports = Array.isArray(airports) ? airports : [];
       state.customAttractions = userStore.customAttractions || [];
       state.favorites = new Set(userStore.favorites || []);
       state.extraPhotos = userStore.extraPhotos || {};
@@ -9381,7 +9975,9 @@
           cam: { ...state.cam },
           prefCount: state.prefItems.length,
           pinCount: state.activePins.length,
+          airportCount: state.compiledAirports.length,
         }),
+        selectAirport,
         setAppMode,
         selectRailLine,
         selectRailStation,

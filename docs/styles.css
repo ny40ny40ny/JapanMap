@@ -3013,6 +3013,82 @@ button, input, textarea, select {
 .layer-pill[data-layer="rails"].active {
   color: #0052a5;
 }
+.layer-pill[data-layer="airports"].active {
+  color: #0284c7;
+}
+/* Airport Detail Badges & Nearby Station Access List */
+.airport-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.airport-code-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+  border: 1px solid rgba(2, 132, 199, 0.25);
+}
+.airport-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(27, 45, 66, 0.07);
+  color: var(--ink-soft);
+}
+.airport-tier-pill.hub {
+  background: rgba(2, 132, 199, 0.16);
+  color: #0369a1;
+}
+.airport-stn-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(27, 45, 66, 0.1);
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, transform 0.12s, box-shadow 0.15s;
+}
+.airport-stn-card:hover {
+  border-color: #0284c7;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.12);
+  transform: translateY(-1px);
+}
+.airport-stn-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.airport-stn-lines {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+.airport-stn-dist {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(2, 132, 199, 0.1);
+  color: #0369a1;
+}
 .mode-tab-short {
   display: none;
 }
