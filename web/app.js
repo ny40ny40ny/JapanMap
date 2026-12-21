@@ -101,6 +101,7 @@
     // Railway Mode data & state (lazy-loaded on first switch to railway mode)
     railLoaded: false,
     railLoading: false,
+    stationWikiCache: new Map(),
     rawRailMeta: null,
     rawRailLines: [],
     rawRailStations: [],
@@ -7219,6 +7220,214 @@
     bindStationAutocomplete("route-dest-input", "route-dest-ac", false);
   }
 
+  /* ==================== Geo-Exact Station Photos & Multilingual Wikipedia Intro ==================== */
+  const STN_WIKI_STORAGE_KEY = "japanmap_stn_wiki_v1";
+
+  function loadStationWikiFromStorage(cacheKey) {
+    if (state.stationWikiCache.has(cacheKey)) return state.stationWikiCache.get(cacheKey);
+    try {
+      const raw = localStorage.getItem(STN_WIKI_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed[cacheKey]) {
+          state.stationWikiCache.set(cacheKey, parsed[cacheKey]);
+          return parsed[cacheKey];
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function saveStationWikiToStorage(cacheKey, entry) {
+    state.stationWikiCache.set(cacheKey, entry);
+    try {
+      let store = {};
+      const raw = localStorage.getItem(STN_WIKI_STORAGE_KEY);
+      if (raw) store = JSON.parse(raw) || {};
+      store[cacheKey] = entry;
+      const keys = Object.keys(store);
+      if (keys.length > 120) {
+        keys.slice(0, keys.length - 120).forEach((k) => delete store[k]);
+      }
+      localStorage.setItem(STN_WIKI_STORAGE_KEY, JSON.stringify(store));
+    } catch (_) {}
+  }
+
+  async function fetchStationWikiInfo(stnName, lat, lon, lang) {
+    const cacheKey = `${stnName}@${lat.toFixed(4)},${lon.toFixed(4)}::${lang}`;
+    const cached = loadStationWikiFromStorage(cacheKey);
+    if (cached) return cached;
+
+    const baseName = String(stnName || "").replace(/(駅|停留場)$/, "").trim();
+    const wantLang = lang === "en" ? "en" : (lang === "ja" ? "ja" : "zh");
+    const fetchJson = async (url) => {
+      const resp = await fetch(url, { headers: { Accept: "application/json" } });
+      if (!resp.ok) return null;
+      return resp.json();
+    };
+
+    const pickBestJaPage = (pages) => {
+      if (!pages.length) return null;
+      const isStationTitle = (title) => /(駅|停留場|ケーブル|ロープウェイ)(\s*\(.*\))?$/.test(title);
+      const exactStation = pages.find((p) => {
+        const tStr = p.title || "";
+        return (tStr === `${baseName}駅` || tStr === `${baseName}停留場` || tStr.startsWith(`${baseName}駅 `) || tStr.startsWith(`${baseName}停留場 `));
+      });
+      if (exactStation) return exactStation;
+      const fuzzyStation = pages.find((p) => (p.title || "").includes(baseName) && isStationTitle(p.title || ""));
+      if (fuzzyStation) return fuzzyStation;
+      return pages.find((p) => isStationTitle(p.title || "")) || null;
+    };
+
+    try {
+      // 1. Geo-exact lookup on ja.wikipedia.org (disambiguates identical station names accurately!)
+      const geoParams = new URLSearchParams({
+        action: "query",
+        format: "json",
+        origin: "*",
+        generator: "geosearch",
+        ggscoord: `${lat}|${lon}`,
+        ggsradius: "700",
+        ggslimit: "15",
+        prop: "pageimages|extracts|langlinks|info",
+        piprop: "thumbnail|original",
+        pithumbsize: "800",
+        exintro: "1",
+        explaintext: "1",
+        exsentences: "3",
+        inprop: "url",
+      });
+      if (wantLang !== "ja") geoParams.set("lllang", wantLang);
+
+      let jaPage = null;
+      const geoData = await fetchJson(`https://ja.wikipedia.org/w/api.php?${geoParams.toString()}`);
+      if (geoData && geoData.query && geoData.query.pages) {
+        jaPage = pickBestJaPage(Object.values(geoData.query.pages));
+      }
+
+      // 2. Fallback direct title lookup on ja.wikipedia.org if geo-search missed
+      if (!jaPage && baseName) {
+        const titleParams = new URLSearchParams({
+          action: "query",
+          format: "json",
+          origin: "*",
+          redirects: "1",
+          titles: `${baseName}駅|${baseName}停留場`,
+          prop: "pageimages|extracts|langlinks|info",
+          piprop: "thumbnail|original",
+          pithumbsize: "800",
+          exintro: "1",
+          explaintext: "1",
+          exsentences: "3",
+          inprop: "url",
+        });
+        if (wantLang !== "ja") titleParams.set("lllang", wantLang);
+        const titleData = await fetchJson(`https://ja.wikipedia.org/w/api.php?${titleParams.toString()}`);
+        if (titleData && titleData.query && titleData.query.pages) {
+          const valid = Object.values(titleData.query.pages).filter((p) => !p.missing && p.extract);
+          jaPage = pickBestJaPage(valid) || valid[0] || null;
+        }
+      }
+
+      if (!jaPage) {
+        const emptyRes = { found: false };
+        saveStationWikiToStorage(cacheKey, emptyRes);
+        return emptyRes;
+      }
+
+      let thumb = (jaPage.thumbnail && jaPage.thumbnail.source) || "";
+      let origImg = (jaPage.original && jaPage.original.source) || thumb;
+      let extract = (jaPage.extract || "").trim();
+      let wikiUrl = jaPage.fullurl || `https://ja.wikipedia.org/wiki/${encodeURIComponent(jaPage.title || "")}`;
+      let sourceLang = "ja";
+
+      // 3. Upgrade to localized zh-TW or en Wikipedia article via langlinks if available!
+      const ll = Array.isArray(jaPage.langlinks) && jaPage.langlinks.length ? jaPage.langlinks[0] : null;
+      const targetTitle = ll && (ll["*"] || ll.title);
+      if (wantLang !== "ja" && targetTitle) {
+        const locParams = new URLSearchParams({
+          action: "query",
+          format: "json",
+          origin: "*",
+          titles: targetTitle,
+          prop: "extracts|pageimages|info",
+          exintro: "1",
+          explaintext: "1",
+          exsentences: "3",
+          piprop: "thumbnail|original",
+          pithumbsize: "800",
+          inprop: "url",
+        });
+        if (wantLang === "zh") locParams.set("variant", "zh-tw");
+        const locData = await fetchJson(`https://${wantLang}.wikipedia.org/w/api.php?${locParams.toString()}`);
+        if (locData && locData.query && locData.query.pages) {
+          const lp = Object.values(locData.query.pages).find((p) => !p.missing);
+          if (lp) {
+            if (lp.extract && lp.extract.trim()) {
+              extract = lp.extract.trim();
+              sourceLang = wantLang;
+            }
+            if (lp.fullurl) wikiUrl = lp.fullurl;
+            if (!thumb && lp.thumbnail && lp.thumbnail.source) thumb = lp.thumbnail.source;
+            if (!origImg && lp.original && lp.original.source) origImg = lp.original.source;
+          }
+        }
+      }
+
+      const result = {
+        found: Boolean(thumb || extract),
+        title: jaPage.title || stnName,
+        thumb,
+        origImg: origImg || thumb,
+        extract,
+        wikiUrl,
+        sourceLang,
+      };
+      saveStationWikiToStorage(cacheKey, result);
+      return result;
+    } catch (_) {
+      return { found: false };
+    }
+  }
+
+  function renderStationWikiCardHtml(info, stnName, sLat, sLon) {
+    const gmapsLink = (typeof sLat === "number" && typeof sLon === "number")
+      ? `<a class="stn-wiki-link" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${sLat},${sLon}`)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("rail.stationOpenMaps"))}</a>`
+      : "";
+    if (!info || !info.found) {
+      return `
+        <div class="stn-wiki-body">
+          <p class="stn-wiki-empty">${escapeHtml(t("rail.stationWikiNone"))}</p>
+          ${gmapsLink ? `<div class="stn-wiki-foot"><span></span><div class="stn-wiki-links">${gmapsLink}</div></div>` : ""}
+        </div>
+      `;
+    }
+    const heroHtml = info.thumb
+      ? `
+        <div class="stn-wiki-hero" id="btn-stn-wiki-hero" title="${escapeHtml(t("rail.stationWikiZoom"))}">
+          <img src="${escapeHtml(info.thumb)}" alt="${escapeHtml(stnName)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.style.display='none'" />
+          <span class="stn-wiki-zoom-pill">📸 ${escapeHtml(t("rail.stationWikiZoom"))}</span>
+        </div>
+      `
+      : "";
+    const curLang = i18n() ? i18n().getLang() : "zh-TW";
+    const isFallbackJa = info.sourceLang === "ja" && curLang !== "ja";
+    const badgeTxt = isFallbackJa ? t("rail.stationWikiFallbackJa") : "Wikipedia";
+    const wikiLink = info.wikiUrl
+      ? `<a class="stn-wiki-link" href="${escapeHtml(info.wikiUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t("rail.stationWikiReadMore"))}</a>`
+      : "";
+    return `
+      ${heroHtml}
+      <div class="stn-wiki-body">
+        ${info.extract ? `<p class="stn-wiki-text">${escapeHtml(info.extract)}</p>` : ""}
+        <div class="stn-wiki-foot">
+          <span class="stn-wiki-badge">${escapeHtml(badgeTxt)}</span>
+          <div class="stn-wiki-links">${gmapsLink}${wikiLink}</div>
+        </div>
+      </div>
+    `;
+  }
+
   /* Shared Inline Station Detail Panel (Works inside Railway Mode, Regions Mode, AND Group Mode without forcing mode switch!) */
   function renderStationDetailInDrawer(stnIdx, opts = { mode: "railway" }) {
     const s = state.railCompiledStations[stnIdx];
@@ -7273,6 +7482,12 @@
             ${escapeHtml(isBatchSel ? t("groups.batchSelectedCard") : `+ ${t("groups.batchSelectCard")}`)}
           </button>
           ${mode !== "railway" ? `<button type="button" class="group-icon-btn" id="btn-stn-open-rail">🚅 ${escapeHtml(t("groups.jumpToRailMap"))}</button>` : ""}
+        </div>
+      </div>
+      <div class="stn-wiki-card" id="stn-wiki-card" data-stn-wiki-key="${escapeHtml(stnKey)}">
+        <div class="stn-wiki-loading">
+          <span class="stn-wiki-spinner"></span>
+          <span>${escapeHtml(t("rail.stationWikiLoading"))}</span>
         </div>
       </div>
       <div class="station-route-actions">
@@ -7359,6 +7574,29 @@
       });
     });
     bindCardEvents(el.drawerBody);
+
+    // Hydrate geo-exact Station Photo & Introduction from Wikipedia (cached instantly on revisit!)
+    if (rawStn) {
+      const sLon = rawStn[1], sLat = rawStn[2];
+      const curLang = i18n() ? i18n().getLang() : "zh-TW";
+      const renderWikiIntoBox = (info) => {
+        const box = document.getElementById("stn-wiki-card");
+        if (!box || box.dataset.stnWikiKey !== stnKey) return;
+        box.innerHTML = renderStationWikiCardHtml(info, s.name, sLat, sLon);
+        const heroBtn = document.getElementById("btn-stn-wiki-hero");
+        if (heroBtn && info && (info.origImg || info.thumb)) {
+          heroBtn.addEventListener("click", () => {
+            openLightbox([info.origImg || info.thumb], `🚉 ${s.name}`, 0);
+          });
+        }
+      };
+      const immediate = loadStationWikiFromStorage(`${s.name}@${sLat.toFixed(4)},${sLon.toFixed(4)}::${curLang}`);
+      if (immediate) {
+        renderWikiIntoBox(immediate);
+      } else {
+        fetchStationWikiInfo(s.name, sLat, sLon, curLang).then(renderWikiIntoBox);
+      }
+    }
   }
 
   function renderStationTimelineRowHtml(si, extraBadgeHtml = "") {
