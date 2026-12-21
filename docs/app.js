@@ -128,6 +128,8 @@
     // Performance caches & interaction fast-path
     interacting: false,
     interactTimer: 0,
+    stnHoverScales: new Map(), // "type:id" -> smooth 0..1 hover scale
+    stnHoverRaf: 0,
     attCacheAll: null,
     attCacheByPref: null,
     attCacheByMuni: null,
@@ -1584,19 +1586,26 @@
           const isHub = s.lines.length >= 2;
           const isSelStn = state.selectedRegionStationIdx === s.idx;
           const isBatchStn = state.batchSelectedStations.has(makeStationKey(s.idx));
-          const isHovStn = state.hoverTarget && state.hoverTarget.type === "regionRailStation" && state.hoverTarget.idx === s.idx;
-          if (isSelStn || isBatchStn) {
+          const hovT = getStationHoverT("regionRailStation", s.idx);
+          const isHovStn = hovT > 0.02;
+          if (isSelStn || isBatchStn || isHovStn) {
             ctx.beginPath();
-            ctx.arc(sx, sy, 11, 0, Math.PI * 2);
-            ctx.fillStyle = isBatchStn ? "rgba(29, 122, 101, 0.25)" : "rgba(200, 75, 49, 0.22)";
+            ctx.arc(sx, sy, (isSelStn || isBatchStn) ? (11 + 2.5 * hovT) : (5.5 + 6.8 * hovT), 0, Math.PI * 2);
+            ctx.fillStyle = isBatchStn
+              ? "rgba(29, 122, 101, 0.25)"
+              : isSelStn
+                ? "rgba(200, 75, 49, 0.22)"
+                : `rgba(0, 82, 165, ${(0.24 * hovT).toFixed(3)})`;
             ctx.fill();
           }
+          const baseR = isHub ? 3.8 : 2.8;
+          const drawR = (isSelStn || isBatchStn) ? (6.2 + 1.4 * hovT) : (baseR + 3.2 * hovT);
           ctx.beginPath();
-          ctx.arc(sx, sy, (isSelStn || isBatchStn) ? 6.2 : (isHovStn ? 5.6 : (isHub ? 3.8 : 2.8)), 0, Math.PI * 2);
-          ctx.fillStyle = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : (isHovStn ? "#0052a5" : "#ffffff"));
+          ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
+          ctx.fillStyle = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : (hovT > 0.35 ? "#0052a5" : "#ffffff"));
           ctx.fill();
-          ctx.lineWidth = (isSelStn || isBatchStn || isHovStn) ? 2.2 : (isHub ? 1.8 : 1.4);
-          ctx.strokeStyle = (isSelStn || isBatchStn || isHovStn) ? "#ffffff" : "#0052a5";
+          ctx.lineWidth = (isSelStn || isBatchStn || hovT > 0.35) ? 2.2 : (isHub ? 1.8 : 1.4);
+          ctx.strokeStyle = (isSelStn || isBatchStn || hovT > 0.35) ? "#ffffff" : "#0052a5";
           ctx.stroke();
 
           const maxLabels = k >= 35 ? 40 : 18;
@@ -1612,9 +1621,9 @@
               ctx.textBaseline = "middle";
               ctx.lineWidth = 2.8;
               ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-              ctx.strokeText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 8 : 6), sy);
+              ctx.strokeText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6), sy);
               ctx.fillStyle = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#0052a5");
-              ctx.fillText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 8 : 6), sy);
+              ctx.fillText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6), sy);
             }
           }
         }
@@ -1694,26 +1703,28 @@
       ctx.fillText(text, sx + 10, sy);
     };
 
-    // Draw saved stations (crisp indigo rounded badges)
+    // Draw saved stations (crisp indigo rounded badges with smooth hover scale)
     for (let i = 0; i < stations.length; i++) {
       const st = stations[i];
       const sx = st.x * k + tx;
       const sy = st.y * k + ty;
       if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
-      const isHov = hover && hover.type === "grpStn" && hover.code === st.key;
+      const hovT = getStationHoverT("grpStn", st.key);
+      const isHov = hovT > 0.02;
       ctx.beginPath();
-      ctx.arc(sx, sy, isHov ? 11.5 : 9.2, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(0, 82, 165, 0.18)";
+      ctx.arc(sx, sy, 9.2 + 4.4 * hovT, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(0, 82, 165, ${(0.18 + 0.12 * hovT).toFixed(3)})`;
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(sx, sy, isHov ? 7.8 : 6.4, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 6.4 + 2.4 * hovT, 0, Math.PI * 2);
       ctx.fillStyle = "#0052a5";
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(sx - 2.2, sy - 2.2, 4.4, 4.4);
+      const sq = 4.4 + 1.2 * hovT;
+      ctx.fillRect(sx - sq / 2, sy - sq / 2, sq, sq);
       if (!state.interacting || isHov) drawLabel(`🚉 ${st.name}`, sx, sy, "#0052a5", isHov);
     }
 
@@ -2370,15 +2381,23 @@
       if (sx < -20 || sx > stageWidth + 20 || sy < 40 || sy > stageHeight + 20) continue;
       const isHub = s.lines.length >= 2;
       const isBatch = state.batchSelectedStations.has(makeStationKey(s.idx));
-      const isHov = hover && hover.type === "lassoStation" && hover.idx === s.idx;
+      const hovT = getStationHoverT("lassoStation", s.idx);
+      const isHov = hovT > 0.02;
       if (!isHub && !isBatch && !isHov && k < 7) continue;
 
+      if (isHov) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, 5.5 + 6.8 * hovT, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(0, 82, 165, ${(0.24 * hovT).toFixed(3)})`;
+        ctx.fill();
+      }
+      const baseR = isHub ? 4.0 : 2.8;
       ctx.beginPath();
-      ctx.arc(sx, sy, (isBatch || isHov) ? 5.8 : (isHub ? 4.0 : 2.8), 0, Math.PI * 2);
-      ctx.fillStyle = isBatch ? "#1d7a65" : (isHov ? "#0052a5" : "#ffffff");
+      ctx.arc(sx, sy, isBatch ? (5.8 + 1.4 * hovT) : (baseR + 3.2 * hovT), 0, Math.PI * 2);
+      ctx.fillStyle = isBatch ? "#1d7a65" : (hovT > 0.35 ? "#0052a5" : "#ffffff");
       ctx.fill();
-      ctx.lineWidth = (isBatch || isHov) ? 2.1 : 1.6;
-      ctx.strokeStyle = (isBatch || isHov) ? "#ffffff" : "#0052a5";
+      ctx.lineWidth = (isBatch || hovT > 0.35) ? 2.1 : 1.6;
+      ctx.strokeStyle = (isBatch || hovT > 0.35) ? "#ffffff" : "#0052a5";
       ctx.stroke();
 
       if (isBatch || isHov || (!state.interacting && (isHub || k >= 12))) {
@@ -2751,6 +2770,57 @@
     if (a === b) return true;
     if (!a || !b) return false;
     return a.type === b.type && a.code === b.code;
+  }
+
+  /* -------------------- Zero-Idle-CPU 60fps Station Hover Scale Animator -------------------- */
+  function getStationHoverKey(hit) {
+    if (!hit) return null;
+    if (hit.type === "railStation" || hit.type === "regionRailStation" || hit.type === "lassoStation") {
+      return `${hit.type}:${hit.idx}`;
+    }
+    if (hit.type === "grpStn") {
+      return `grpStn:${hit.code}`;
+    }
+    return null;
+  }
+
+  function getStationHoverT(type, id) {
+    return state.stnHoverScales.get(`${type}:${id}`) || 0;
+  }
+
+  function stepStationHoverAnim() {
+    state.stnHoverRaf = 0;
+    const activeKey = getStationHoverKey(state.hoverTarget);
+    if (activeKey && !state.stnHoverScales.has(activeKey)) {
+      state.stnHoverScales.set(activeKey, 0);
+    }
+    let stillMoving = false;
+    for (const [key, val] of Array.from(state.stnHoverScales.entries())) {
+      const target = key === activeKey ? 1 : 0;
+      const diff = target - val;
+      if (Math.abs(diff) < 0.015) {
+        if (target === 0) state.stnHoverScales.delete(key);
+        else state.stnHoverScales.set(key, 1);
+      } else {
+        state.stnHoverScales.set(key, val + diff * 0.32);
+        stillMoving = true;
+      }
+    }
+    renderFrame();
+    if (stillMoving) {
+      state.stnHoverRaf = requestAnimationFrame(stepStationHoverAnim);
+    }
+  }
+
+  function triggerStationHoverAnim() {
+    const activeKey = getStationHoverKey(state.hoverTarget);
+    if (!activeKey && state.stnHoverScales.size === 0) return;
+    if (activeKey && !state.stnHoverScales.has(activeKey)) {
+      state.stnHoverScales.set(activeKey, 0);
+    }
+    if (!state.stnHoverRaf) {
+      state.stnHoverRaf = requestAnimationFrame(stepStationHoverAnim);
+    }
   }
 
   /* -------------------- Smooth 60fps Camera Controller -------------------- */
@@ -3252,6 +3322,7 @@
           } else {
             hideTooltip();
           }
+          triggerStationHoverAnim();
           scheduleRender();
         } else if (hit) {
           moveTooltip(p.evt);
@@ -3315,6 +3386,7 @@
         state.hoverTarget = null;
         canvas.classList.remove("pointer");
         hideTooltip();
+        triggerStationHoverAnim();
         scheduleRender();
       }
     });
@@ -5721,8 +5793,8 @@
     railLoadPromise = (async () => {
       try {
         const [linesPayload, stationsArr] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1797833733").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1797833733").then((r) => r.json()),
+          fetch("./data/rail_lines.json?v=1797834321").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797834321").then((r) => r.json()),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -6662,6 +6734,46 @@
       };
       if (state.routeOriginIdx != null) drawSinglePin(state.routeOriginIdx, t("rail.pinOrigin"), "#1e8449");
       if (state.routeDestIdx != null) drawSinglePin(state.routeDestIdx, t("rail.pinDest"), "#c84b31");
+    }
+
+    // Smoothly animated hovered station dot + soft ripple halo drawn cleanly ON TOP in Railway Mode!
+    if (state.showRailsLayer && state.stnHoverScales.size > 0) {
+      for (const [hKey, hovT] of state.stnHoverScales.entries()) {
+        if (!hKey.startsWith("railStation:") || hovT <= 0.01) continue;
+        const stnIdx = Number(hKey.slice(12));
+        const s = state.railCompiledStations[stnIdx];
+        if (!s) continue;
+        const sx = s.x * k + tx;
+        const sy = s.y * k + ty;
+        if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
+        const isSelStn = state.selectedRailStationIdx === s.idx;
+        const isBatchStn = state.batchSelectedStations.has(makeStationKey(s.idx));
+        const isHub = s.lines.length >= 2;
+        const baseR = isSelStn ? 6.5 : (isHub ? 4.4 : 3.2);
+        const drawR = baseR + 3.4 * hovT;
+        const accentCol = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#0052a5");
+
+        ctx.beginPath();
+        ctx.arc(sx, sy, drawR + 6.5 * hovT, 0, Math.PI * 2);
+        ctx.fillStyle = isBatchStn
+          ? `rgba(29, 122, 101, ${(0.26 * hovT).toFixed(3)})`
+          : isSelStn
+            ? `rgba(200, 75, 49, ${(0.26 * hovT).toFixed(3)})`
+            : `rgba(0, 82, 165, ${(0.25 * hovT).toFixed(3)})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(sx, sy, drawR, 0, Math.PI * 2);
+        ctx.fillStyle = accentCol;
+        ctx.fill();
+        ctx.lineWidth = 2.3;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        if (hovT > 0.25) {
+          tryLabel(s.name, sx + 3, sy, accentCol, true, true);
+        }
+      }
     }
 
     // Selected station highlight ring (even if no line selected)
@@ -9112,8 +9224,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797833733").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797833733").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797834321").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797834321").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 
