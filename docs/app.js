@@ -1702,7 +1702,8 @@
     const groups = Array.isArray(groupOrList) ? groupOrList : (groupOrList ? [groupOrList] : []);
     if (!groups.length) return { spots: [], stations: [] };
     const gIds = groups.map((g) => g.id).join(",");
-    const cacheKey = `${state.attCacheVer}|${state.groupsCacheVer}|${getLang()}|${state.showSpotsLayer ? 1 : 0}|${gIds}`;
+    const curLang = i18n() ? i18n().getLang() : "zh-TW";
+    const cacheKey = `${state.attCacheVer}|${state.groupsCacheVer}|${curLang}|${state.showSpotsLayer ? 1 : 0}|${gIds}`;
     if (state.groupMapItemsCache && state.groupMapItemsCache.key === cacheKey) {
       return state.groupMapItemsCache.data;
     }
@@ -3265,7 +3266,7 @@
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       cancelCameraAnim();
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (state.activePointers.size === 1) {
@@ -5866,8 +5867,8 @@
     railLoadPromise = (async () => {
       try {
         const [linesPayload, stationsArr] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1797834777").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1797834777").then((r) => r.json()),
+          fetch("./data/rail_lines.json?v=1797835997").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797835997").then((r) => r.json()),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -6902,7 +6903,8 @@
     const activeRoute = state.routeVariants[state.routeActiveVariant] || null;
     const routeKey = activeRoute ? `${state.routeOriginIdx}:${state.routeDestIdx}:${state.routeActiveVariant}:${activeRoute.key || ""}` : "";
     const lineKey = state.selectedRailLineIds.size ? Array.from(state.selectedRailLineIds).sort((a, b) => a - b).join(",") : "";
-    const cacheKey = `${state.attCacheVer}|${getLang()}|${state.railLoaded ? 1 : 0}|${routeKey}|${state.selectedRailStationIdx ?? ""}|${lineKey}|${state.railOpFilter}`;
+    const curLang = i18n() ? i18n().getLang() : "zh-TW";
+    const cacheKey = `${state.attCacheVer}|${curLang}|${state.railLoaded ? 1 : 0}|${routeKey}|${state.selectedRailStationIdx ?? ""}|${lineKey}|${state.railOpFilter}`;
     if (state.railSpotsCache && state.railSpotsCache.key === cacheKey) {
       return state.railSpotsCache.spots;
     }
@@ -9318,8 +9320,8 @@
     try {
       const [prefGeo, prefs, attractions, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797834777").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797834777").then((r) => r.json()),
+        fetch("./data/prefectures.json?v=1797835997").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797835997").then((r) => r.json()),
         Promise.resolve(loadWebStore()),
       ]);
 

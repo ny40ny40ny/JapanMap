@@ -1637,7 +1637,8 @@
     const groups = Array.isArray(groupOrList) ? groupOrList : (groupOrList ? [groupOrList] : []);
     if (!groups.length) return { spots: [], stations: [] };
     const gIds = groups.map((g) => g.id).join(",");
-    const cacheKey = `${state.attCacheVer}|${state.groupsCacheVer}|${getLang()}|${state.showSpotsLayer ? 1 : 0}|${gIds}`;
+    const curLang = i18n() ? i18n().getLang() : "zh-TW";
+    const cacheKey = `${state.attCacheVer}|${state.groupsCacheVer}|${curLang}|${state.showSpotsLayer ? 1 : 0}|${gIds}`;
     if (state.groupMapItemsCache && state.groupMapItemsCache.key === cacheKey) {
       return state.groupMapItemsCache.data;
     }
@@ -3200,7 +3201,7 @@
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       cancelCameraAnim();
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       state.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (state.activePointers.size === 1) {
@@ -6837,7 +6838,8 @@
     const activeRoute = state.routeVariants[state.routeActiveVariant] || null;
     const routeKey = activeRoute ? `${state.routeOriginIdx}:${state.routeDestIdx}:${state.routeActiveVariant}:${activeRoute.key || ""}` : "";
     const lineKey = state.selectedRailLineIds.size ? Array.from(state.selectedRailLineIds).sort((a, b) => a - b).join(",") : "";
-    const cacheKey = `${state.attCacheVer}|${getLang()}|${state.railLoaded ? 1 : 0}|${routeKey}|${state.selectedRailStationIdx ?? ""}|${lineKey}|${state.railOpFilter}`;
+    const curLang = i18n() ? i18n().getLang() : "zh-TW";
+    const cacheKey = `${state.attCacheVer}|${curLang}|${state.railLoaded ? 1 : 0}|${routeKey}|${state.selectedRailStationIdx ?? ""}|${lineKey}|${state.railOpFilter}`;
     if (state.railSpotsCache && state.railSpotsCache.key === cacheKey) {
       return state.railSpotsCache.spots;
     }
