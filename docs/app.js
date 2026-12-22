@@ -1030,6 +1030,30 @@
     return null;
   }
 
+  function drawAnimatedLabel(text, anchorX, anchorY, align, fontStr, fontPx, fillColor, strokeColor, lineWidth, hovT, hitObj) {
+    ctx.font = fontStr;
+    ctx.textAlign = align;
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = strokeColor;
+    ctx.fillStyle = fillColor;
+    const scaleBoost = hovT > 0.01 ? (1 + 0.18 * hovT) : 1;
+    if (scaleBoost > 1) {
+      ctx.save();
+      ctx.translate(anchorX, anchorY);
+      ctx.scale(scaleBoost, scaleBoost);
+      ctx.strokeText(text, 0, 0);
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+    } else {
+      ctx.strokeText(text, anchorX, anchorY);
+      ctx.fillText(text, anchorX, anchorY);
+    }
+    if (hitObj) {
+      registerLabelHitBox(text, anchorX, anchorY, align, fontPx * scaleBoost, hitObj);
+    }
+  }
+
   function drawAirportsLayer(k, tx, ty, fast = false) {
     if (!state.showAirportsLayer || !state.compiledAirports.length) return;
     const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
@@ -1081,15 +1105,19 @@
         const oKey = `${gx},${gy}`;
         if (isSel || isHov || !occupied.has(oKey)) {
           occupied.add(oKey);
-          ctx.font = `700 ${lblPx}px ${mapFont}`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.lineWidth = 3.2;
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-          ctx.strokeText(text, sx, sy + drawR + 8.5);
-          ctx.fillStyle = isSel ? "#c84b31" : "#035388";
-          ctx.fillText(text, sx, sy + drawR + 8.5);
-          registerLabelHitBox(text, sx, sy + drawR + 8.5, "center", lblPx, { type: "airport", code: a.iata, airport: a });
+          drawAnimatedLabel(
+            text,
+            sx,
+            sy + drawR + 8.5,
+            "center",
+            `700 ${lblPx}px ${mapFont}`,
+            lblPx,
+            isSel ? "#c84b31" : (hovT > 0.35 ? "#0284c7" : "#035388"),
+            "rgba(255, 255, 255, 0.96)",
+            3.2,
+            hovT,
+            { type: "airport", code: a.iata, airport: a }
+          );
         }
       }
     }
@@ -2203,16 +2231,20 @@
         if (isSelStn || isBatchStn || isHovStn || !occupied.has(oKey)) {
           occupied.add(oKey);
           count++;
-          ctx.font = `${(isSelStn || isBatchStn || isHovStn) ? 700 : 600} ${px}px ${mapFont}`;
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          ctx.lineWidth = 2.8;
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-          const lblX = sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6);
-          ctx.strokeText(s.name, lblX, sy);
-          ctx.fillStyle = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#0052a5");
-          ctx.fillText(s.name, lblX, sy);
-          registerLabelHitBox(s.name, lblX, sy, "left", px, { type: "regionRailStation", idx: s.idx, code: `rs-${s.idx}` });
+          const lblX = sx + ((isSelStn || isBatchStn) ? 9 : (6 + 3.2 * hovT));
+          drawAnimatedLabel(
+            s.name,
+            lblX,
+            sy,
+            "left",
+            `${(isSelStn || isBatchStn || isHovStn) ? 700 : 600} ${px}px ${mapFont}`,
+            px,
+            isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#0052a5"),
+            "rgba(255, 255, 255, 0.96)",
+            2.8,
+            hovT,
+            { type: "regionRailStation", idx: s.idx, code: `rs-${s.idx}` }
+          );
         }
       }
     }
@@ -2283,24 +2315,28 @@
     const lblPx = Math.round(11 * fScale * 10) / 10;
     const occupied = new Set();
 
-    const drawLabel = (text, sx, sy, color, force = false, hitObj = null) => {
+    const drawLabel = (text, sx, sy, color, force = false, hitObj = null, hovT = 0) => {
       const gx = Math.floor(sx / 76);
       const gy = Math.floor(sy / 18);
       const key = `${gx},${gy}`;
       if (!force && occupied.has(key)) return;
       occupied.add(key);
-      ctx.font = `700 ${lblPx}px ${mapFont}`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-      ctx.strokeText(text, sx + 10, sy);
-      ctx.fillStyle = color;
-      ctx.fillText(text, sx + 10, sy);
-      if (hitObj) registerLabelHitBox(text, sx + 10, sy, "left", lblPx, hitObj);
+      drawAnimatedLabel(
+        text,
+        sx + 10 + 2.5 * hovT,
+        sy,
+        "left",
+        `700 ${lblPx}px ${mapFont}`,
+        lblPx,
+        color,
+        "rgba(255, 255, 255, 0.96)",
+        3.2,
+        hovT,
+        hitObj
+      );
     };
 
-    // Draw saved stations (crisp indigo rounded badges with smooth hover scale)
+    // Draw saved stations (crisp indigo rounded badges — no redundant train emoji!)
     for (let i = 0; i < stations.length; i++) {
       const st = stations[i];
       const sx = st.x * k + tx;
@@ -2323,35 +2359,36 @@
       const sq = 4.4 + 1.2 * hovT;
       ctx.fillRect(sx - sq / 2, sy - sq / 2, sq, sq);
       if (!state.interacting || isHov) {
-        drawLabel(`🚉 ${st.name}`, sx, sy, "#0052a5", isHov, { type: "grpStn", code: st.key, station: st });
+        drawLabel(st.name, sx, sy, "#0052a5", isHov, { type: "grpStn", code: st.key, station: st }, hovT);
       }
     }
 
-    // Draw saved attractions (group-colored GPS pins)
+    // Draw saved attractions (group-colored GPS pins with smooth hover animation!)
     for (let i = 0; i < spots.length; i++) {
       const sp = spots[i];
       const sx = sp.x * k + tx;
       const sy = sp.y * k + ty;
       if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
-      const isHov = hover && hover.type === "grpSpot" && hover.code === sp.id;
+      const hovT = getStationHoverT("grpSpot", sp.id);
+      const isHov = hovT > 0.02;
       const spotCol = sp.color || "#c84b31";
       ctx.beginPath();
-      ctx.arc(sx, sy, isHov ? 12 : 9.5, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(27, 45, 66, 0.14)";
+      ctx.arc(sx, sy, 9.5 + 3.8 * hovT, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(27, 45, 66, ${(0.14 + 0.10 * hovT).toFixed(3)})`;
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(sx, sy, isHov ? 7.8 : 6.6, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 6.6 + 1.8 * hovT, 0, Math.PI * 2);
       ctx.fillStyle = spotCol;
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 2.2 + 0.4 * hovT, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
       if (!state.interacting || isHov) {
-        drawLabel(sp.label, sx, sy, "#1b2d42", isHov, { type: "grpSpot", code: sp.id, spot: sp });
+        drawLabel(sp.label, sx, sy, isHov ? spotCol : "#1b2d42", isHov, { type: "grpSpot", code: sp.id, spot: sp }, hovT);
       }
     }
   }
@@ -2646,19 +2683,21 @@
       const count = c.items.length;
       const isBatch = c.items.some((p) => state.batchSelectedSpots.has(p.id));
       const isAct = c.items.some((p) => state.selectedMuniCodes.has(p.muniCode));
-      const isHov = hover && hover.type === "pin" && c.items.some((p) => p.id === hover.code);
+      const hovT = getStationHoverT("pin", first.id);
+      const isHov = hovT > 0.02;
 
       // Outer halo
       ctx.beginPath();
-      ctx.arc(sx, sy, (isBatch || isHov || isAct) ? 13 : 11, 0, Math.PI * 2);
-      ctx.fillStyle = isBatch ? "rgba(29, 122, 101, 0.28)" : (isAct ? "rgba(36, 71, 110, 0.22)" : "rgba(200, 75, 49, 0.22)");
+      ctx.arc(sx, sy, ((isBatch || isAct) ? 13 : 11) + 2.8 * hovT, 0, Math.PI * 2);
+      ctx.fillStyle = isBatch ? "rgba(29, 122, 101, 0.28)" : (isAct ? "rgba(36, 71, 110, 0.22)" : `rgba(200, 75, 49, ${(0.22 + 0.10 * hovT).toFixed(3)})`);
       ctx.fill();
 
       // Solid GPS pin dot
-      const r = count > 1 ? ((isBatch || isHov || isAct) ? 9.5 : 8.5) : ((isBatch || isHov || isAct) ? 7.8 : 6.6);
+      const baseR = count > 1 ? ((isBatch || isAct) ? 9.5 : 8.5) : ((isBatch || isAct) ? 7.8 : 6.6);
+      const r = baseR + 1.8 * hovT;
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = isBatch ? "#1d7a65" : (isAct ? "#24476e" : isHov ? "#ad3a23" : "#c84b31");
+      ctx.fillStyle = isBatch ? "#1d7a65" : (isAct ? "#24476e" : (hovT > 0.35 ? "#ad3a23" : "#c84b31"));
       ctx.fill();
       ctx.lineWidth = 1.9;
       ctx.strokeStyle = "#ffffff";
@@ -2666,32 +2705,40 @@
 
       if (count > 1) {
         ctx.font = `800 9.5px "Segoe UI", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
         ctx.fillStyle = "#ffffff";
         ctx.fillText(String(count), sx, sy + 0.5);
       } else {
         // Crisp center GPS jewel dot
         ctx.beginPath();
-        ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+        ctx.arc(sx, sy, 2.2 + 0.4 * hovT, 0, Math.PI * 2);
         ctx.fillStyle = "#ffffff";
         ctx.fill();
       }
 
-      // Non-overlapping exact attraction / cluster label
+      // Non-overlapping exact attraction / cluster label with smooth hover pop animation!
       if (!fast || isAct || isHov) {
         const lbl = count > 1 ? `${first.shortLabel} +${count - 1}` : first.shortLabel;
-        const ly = sy + (count > 1 ? 18.5 : 16.5) + (fScale - 1) * 5;
+        const ly = sy + (count > 1 ? 18.5 : 16.5) + (fScale - 1) * 5 + 1.8 * hovT;
         const gx = Math.floor(sx / 76);
         const gy = Math.floor(ly / 18);
         const key = `${gx},${gy}`;
         if (isAct || isHov || !occupied.has(key)) {
           occupied.add(key);
-          ctx.font = `700 ${lblPx}px ${mapFont}`;
-          ctx.lineWidth = 3.2;
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-          ctx.strokeText(lbl, sx, ly);
-          ctx.fillStyle = isAct ? "#24476e" : "#1b2d42";
-          ctx.fillText(lbl, sx, ly);
-          registerLabelHitBox(lbl, sx, ly, "center", lblPx, { type: "pin", code: first.id, muniCode: first.muniCode, cluster: c });
+          drawAnimatedLabel(
+            lbl,
+            sx,
+            ly,
+            "center",
+            `700 ${lblPx}px ${mapFont}`,
+            lblPx,
+            isAct ? "#24476e" : (hovT > 0.35 ? "#c84b31" : "#1b2d42"),
+            "rgba(255, 255, 255, 0.96)",
+            3.2,
+            hovT,
+            { type: "pin", code: first.id, muniCode: first.muniCode, cluster: c }
+          );
         }
       }
     }
@@ -3028,15 +3075,19 @@
         if (isBatch || isHov || !occupied.has(key)) {
           occupied.add(key);
           const stnLblPx = Math.round(9.8 * fScale * 10) / 10;
-          ctx.font = `600 ${stnLblPx}px ${mapFont}`;
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          ctx.lineWidth = 2.8;
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
-          ctx.strokeText(s.name, sx + 7, sy);
-          ctx.fillStyle = isBatch ? "#1d7a65" : "#0052a5";
-          ctx.fillText(s.name, sx + 7, sy);
-          registerLabelHitBox(s.name, sx + 7, sy, "left", stnLblPx, { type: "lassoStation", idx: s.idx, code: `ls-${s.idx}` });
+          drawAnimatedLabel(
+            s.name,
+            sx + 7 + 3 * hovT,
+            sy,
+            "left",
+            `${isHov ? 700 : 600} ${stnLblPx}px ${mapFont}`,
+            stnLblPx,
+            isBatch ? "#1d7a65" : "#0052a5",
+            "rgba(255, 255, 255, 0.95)",
+            2.8,
+            hovT,
+            { type: "lassoStation", idx: s.idx, code: `ls-${s.idx}` }
+          );
         }
       }
     }
@@ -3049,23 +3100,24 @@
       const sy = sp.y * k + ty;
       if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
       const isBatch = state.batchSelectedSpots.has(sp.id);
-      const isHov = hover && hover.type === "lassoSpot" && hover.code === sp.id;
+      const hovT = getStationHoverT("lassoSpot", sp.id);
+      const isHov = hovT > 0.02;
 
       ctx.beginPath();
-      ctx.arc(sx, sy, (isBatch || isHov) ? 12 : 9.5, 0, Math.PI * 2);
-      ctx.fillStyle = isBatch ? "rgba(29, 122, 101, 0.28)" : "rgba(200, 75, 49, 0.22)";
+      ctx.arc(sx, sy, (isBatch ? 12 : 9.5) + 3.2 * hovT, 0, Math.PI * 2);
+      ctx.fillStyle = isBatch ? "rgba(29, 122, 101, 0.28)" : `rgba(200, 75, 49, ${(0.22 + 0.10 * hovT).toFixed(3)})`;
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(sx, sy, (isBatch || isHov) ? 7.6 : 6.4, 0, Math.PI * 2);
-      ctx.fillStyle = isBatch ? "#1d7a65" : (isHov ? "#ad3a23" : "#c84b31");
+      ctx.arc(sx, sy, (isBatch ? 7.6 : 6.4) + 1.8 * hovT, 0, Math.PI * 2);
+      ctx.fillStyle = isBatch ? "#1d7a65" : (hovT > 0.35 ? "#ad3a23" : "#c84b31");
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 2.2 + 0.4 * hovT, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
 
@@ -3073,15 +3125,19 @@
         const key = `${Math.floor(sx / 74)},${Math.floor((sy + 15) / 18)}`;
         if (isBatch || isHov || !occupied.has(key)) {
           occupied.add(key);
-          ctx.font = `700 ${lblPx}px ${mapFont}`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.lineWidth = 3.2;
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-          ctx.strokeText(sp.label, sx, sy + 15.5);
-          ctx.fillStyle = isBatch ? "#1d7a65" : "#1b2d42";
-          ctx.fillText(sp.label, sx, sy + 15.5);
-          registerLabelHitBox(sp.label, sx, sy + 15.5, "center", lblPx, { type: "lassoSpot", code: sp.id, spot: sp });
+          drawAnimatedLabel(
+            sp.label,
+            sx,
+            sy + 15.5 + 1.8 * hovT,
+            "center",
+            `700 ${lblPx}px ${mapFont}`,
+            lblPx,
+            isBatch ? "#1d7a65" : (hovT > 0.35 ? "#c84b31" : "#1b2d42"),
+            "rgba(255, 255, 255, 0.96)",
+            3.2,
+            hovT,
+            { type: "lassoSpot", code: sp.id, spot: sp }
+          );
         }
       }
     }
@@ -3407,11 +3463,8 @@
     if (hit.type === "railStation" || hit.type === "regionRailStation" || hit.type === "lassoStation") {
       return `${hit.type}:${hit.idx}`;
     }
-    if (hit.type === "grpStn") {
-      return `grpStn:${hit.code}`;
-    }
-    if (hit.type === "airport") {
-      return `airport:${hit.code}`;
+    if (hit.type === "grpStn" || hit.type === "airport" || hit.type === "pin" || hit.type === "grpSpot" || hit.type === "railSpot" || hit.type === "lassoSpot") {
+      return `${hit.type}:${hit.code}`;
     }
     return null;
   }
@@ -7145,8 +7198,8 @@
     railLoadPromise = (async () => {
       try {
         const [linesPayload, stationsArr] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1797925403").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1797925403").then((r) => r.json()),
+          fetch("./data/rail_lines.json?v=1797925966").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797925966").then((r) => r.json()),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -7921,7 +7974,7 @@
     const occupied = new Set();
     let labelCount = 0;
     const MAX_LABELS = 26;
-    const tryLabel = (text, sx, sy, color, isBold, force = false, hitObj = null) => {
+    const tryLabel = (text, sx, sy, color, isBold, force = false, hitObj = null, hovT = 0) => {
       if (!force && (fast || labelCount >= MAX_LABELS)) return;
       const gx = Math.floor(sx / 72);
       const gy = Math.floor(sy / 20);
@@ -7931,15 +7984,19 @@
       occupied.add(`${gx + 1},${gy}`);
       labelCount++;
       const px = Math.round((isBold ? 11.2 : 10) * fScale * 10) / 10;
-      ctx.font = `${isBold ? 700 : 600} ${px}px ${mapFont}`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-      ctx.strokeText(text, sx + 7, sy);
-      ctx.fillStyle = color;
-      ctx.fillText(text, sx + 7, sy);
-      if (hitObj) registerLabelHitBox(text, sx + 7, sy, "left", px, hitObj);
+      drawAnimatedLabel(
+        text,
+        sx + 7 + 2.5 * hovT,
+        sy,
+        "left",
+        `${isBold ? 700 : 600} ${px}px ${mapFont}`,
+        px,
+        color,
+        "rgba(255, 255, 255, 0.96)",
+        3,
+        hovT,
+        hitObj
+      );
     };
 
     // Spatial-grid viewport station rendering (ONLY visits visible grid cells!)
@@ -7973,7 +8030,7 @@
             ctx.strokeStyle = isHub ? "#1b2d42" : "#5b6d82";
             ctx.stroke();
 
-            if (!fast && (isHub || k >= 14)) {
+            if (!fast && (isHub || k >= 14) && getStationHoverT("railStation", s.idx) <= 0.01) {
               tryLabel(s.name, sx, sy, isHub ? "#1b2d42" : "#44566a", isHub, false, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
             }
           }
@@ -8005,7 +8062,7 @@
           ctx.strokeStyle = (isSelStn || isBatchStn) ? "#ffffff" : sl.col;
           ctx.stroke();
 
-          if (isSelStn || isBatchStn || i === 0 || i === stnIds.length - 1 || i % step === 0 || k >= 6) {
+          if ((isSelStn || isBatchStn || i === 0 || i === stnIds.length - 1 || i % step === 0 || k >= 6) && getStationHoverT("railStation", s.idx) <= 0.01) {
             tryLabel(s.name, sx, sy, isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#1b2d42"), true, false, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
           }
         }
@@ -8137,9 +8194,7 @@
         ctx.strokeStyle = "#ffffff";
         ctx.stroke();
 
-        if (hovT > 0.25) {
-          tryLabel(s.name, sx + 3, sy, accentCol, true, true, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
-        }
+        tryLabel(s.name, sx + 2 * hovT, sy, accentCol, true, true, { type: "railStation", idx: s.idx, code: `s-${s.idx}` }, hovT);
       }
     }
 
@@ -8160,7 +8215,9 @@
         ctx.lineWidth = 2.2;
         ctx.strokeStyle = "#ffffff";
         ctx.stroke();
-        tryLabel(s.name, sx, sy, "#c84b31", true, false, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
+        if (getStationHoverT("railStation", s.idx) <= 0.01) {
+          tryLabel(s.name, sx, sy, "#c84b31", true, false, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
+        }
       }
     }
 
@@ -8256,24 +8313,25 @@
       const sx = sp.x * k + tx;
       const sy = sp.y * k + ty;
       if (sx < -24 || sx > stageWidth + 24 || sy < 40 || sy > stageHeight + 24) continue;
-      const isHov = hover && hover.type === "railSpot" && hover.code === sp.id;
+      const hovT = getStationHoverT("railSpot", sp.id);
+      const isHov = hovT > 0.02;
       const isBatch = state.batchSelectedSpots.has(sp.id);
 
       ctx.beginPath();
-      ctx.arc(sx, sy, (isBatch || isHov) ? 12 : 9.5, 0, Math.PI * 2);
-      ctx.fillStyle = isBatch ? "rgba(29, 122, 101, 0.28)" : "rgba(200, 75, 49, 0.22)";
+      ctx.arc(sx, sy, (isBatch ? 12 : 9.5) + 3.2 * hovT, 0, Math.PI * 2);
+      ctx.fillStyle = isBatch ? "rgba(29, 122, 101, 0.28)" : `rgba(200, 75, 49, ${(0.22 + 0.10 * hovT).toFixed(3)})`;
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(sx, sy, (isBatch || isHov) ? 7.6 : 6.2, 0, Math.PI * 2);
-      ctx.fillStyle = isBatch ? "#1d7a65" : (isHov ? "#ad3a23" : "#c84b31");
+      ctx.arc(sx, sy, (isBatch ? 7.6 : 6.2) + 1.8 * hovT, 0, Math.PI * 2);
+      ctx.fillStyle = isBatch ? "#1d7a65" : (hovT > 0.35 ? "#ad3a23" : "#c84b31");
       ctx.fill();
       ctx.lineWidth = 1.9;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(sx, sy, 2.1, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 2.1 + 0.4 * hovT, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
 
@@ -8283,15 +8341,19 @@
         const key = `${gx},${gy}`;
         if (isHov || !occupied.has(key)) {
           occupied.add(key);
-          ctx.font = `700 ${lblPx}px ${mapFont}`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.lineWidth = 3.2;
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-          ctx.strokeText(sp.label, sx, sy + 15.5);
-          ctx.fillStyle = "#a93226";
-          ctx.fillText(sp.label, sx, sy + 15.5);
-          registerLabelHitBox(sp.label, sx, sy + 15.5, "center", lblPx, { type: "railSpot", code: sp.id, spot: sp });
+          drawAnimatedLabel(
+            sp.label,
+            sx,
+            sy + 15.5 + 1.8 * hovT,
+            "center",
+            `700 ${lblPx}px ${mapFont}`,
+            lblPx,
+            isBatch ? "#1d7a65" : "#a93226",
+            "rgba(255, 255, 255, 0.96)",
+            3.2,
+            hovT,
+            { type: "railSpot", code: sp.id, spot: sp }
+          );
         }
       }
     }
@@ -10705,9 +10767,9 @@
     try {
       const [prefGeo, prefs, attractions, airports, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797925403").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797925403").then((r) => r.json()),
-        fetch("./data/airports.json?v=1797925403").then((r) => r.json()).catch(() => []),
+        fetch("./data/prefectures.json?v=1797925966").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797925966").then((r) => r.json()),
+        fetch("./data/airports.json?v=1797925966").then((r) => r.json()).catch(() => []),
         Promise.resolve(loadWebStore()),
       ]);
 
