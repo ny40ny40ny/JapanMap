@@ -147,6 +147,8 @@
     pinClusterCache: null,
     railSpotsCache: null,
     groupMapItemsCache: null,
+    renderedLabelBoxes: [],
+    labelWidthCache: new Map(),
     groupCountByAttId: new Map(),
 
     // Railway Route Planner state (pure network routing — no fake times/fares)
@@ -920,6 +922,46 @@
     ctx.restore();
   }
 
+  function clearRenderedLabelBoxes() {
+    state.renderedLabelBoxes.length = 0;
+  }
+
+  function registerLabelHitBox(text, anchorX, anchorY, align, fontPx, hit) {
+    if (!text || !hit || !ctx) return;
+    const fKey = `${ctx.font}|${text}`;
+    let w = state.labelWidthCache.get(fKey);
+    if (w === undefined) {
+      w = ctx.measureText(text).width;
+      if (state.labelWidthCache.size > 1200) state.labelWidthCache.clear();
+      state.labelWidthCache.set(fKey, w);
+    }
+    const padX = isMobileViewport() ? 6 : 4;
+    const padY = isMobileViewport() ? 5 : 3;
+    const halfH = fontPx * 0.58 + padY;
+    const x0 = align === "center" ? anchorX - w / 2 - padX : anchorX - padX;
+    const x1 = align === "center" ? anchorX + w / 2 + padX : anchorX + w + padX;
+    state.renderedLabelBoxes.push({
+      x0,
+      y0: anchorY - halfH,
+      x1,
+      y1: anchorY + halfH,
+      hit,
+    });
+  }
+
+  function hitTestRenderedLabels(sx, sy, allowedTypes = null) {
+    const boxes = state.renderedLabelBoxes;
+    for (let i = boxes.length - 1; i >= 0; i--) {
+      const b = boxes[i];
+      if (sx >= b.x0 && sx <= b.x1 && sy >= b.y0 && sy <= b.y1) {
+        if (!allowedTypes || allowedTypes.has(b.hit.type)) {
+          return b.hit;
+        }
+      }
+    }
+    return null;
+  }
+
   function drawAirportsLayer(k, tx, ty, fast = false) {
     if (!state.showAirportsLayer || !state.compiledAirports.length) return;
     const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
@@ -979,6 +1021,7 @@
           ctx.strokeText(text, sx, sy + drawR + 8.5);
           ctx.fillStyle = isSel ? "#c84b31" : "#035388";
           ctx.fillText(text, sx, sy + drawR + 8.5);
+          registerLabelHitBox(text, sx, sy + drawR + 8.5, "center", lblPx, { type: "airport", code: a.iata, airport: a });
         }
       }
     }
@@ -1667,6 +1710,7 @@
       renderGroupModeFrame();
       return;
     }
+    clearRenderedLabelBoxes();
     const { k, tx, ty } = state.cam;
     const fast = state.interacting || Boolean(state.animId);
 
@@ -2099,9 +2143,11 @@
           ctx.textBaseline = "middle";
           ctx.lineWidth = 2.8;
           ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-          ctx.strokeText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6), sy);
+          const lblX = sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6);
+          ctx.strokeText(s.name, lblX, sy);
           ctx.fillStyle = isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#0052a5");
-          ctx.fillText(s.name, sx + ((isSelStn || isBatchStn || isHovStn) ? 9 : 6), sy);
+          ctx.fillText(s.name, lblX, sy);
+          registerLabelHitBox(s.name, lblX, sy, "left", px, { type: "regionRailStation", idx: s.idx, code: `rs-${s.idx}` });
         }
       }
     }
@@ -2172,7 +2218,7 @@
     const lblPx = Math.round(11 * fScale * 10) / 10;
     const occupied = new Set();
 
-    const drawLabel = (text, sx, sy, color, force = false) => {
+    const drawLabel = (text, sx, sy, color, force = false, hitObj = null) => {
       const gx = Math.floor(sx / 76);
       const gy = Math.floor(sy / 18);
       const key = `${gx},${gy}`;
@@ -2186,6 +2232,7 @@
       ctx.strokeText(text, sx + 10, sy);
       ctx.fillStyle = color;
       ctx.fillText(text, sx + 10, sy);
+      if (hitObj) registerLabelHitBox(text, sx + 10, sy, "left", lblPx, hitObj);
     };
 
     // Draw saved stations (crisp indigo rounded badges with smooth hover scale)
@@ -2210,7 +2257,9 @@
       ctx.fillStyle = "#ffffff";
       const sq = 4.4 + 1.2 * hovT;
       ctx.fillRect(sx - sq / 2, sy - sq / 2, sq, sq);
-      if (!state.interacting || isHov) drawLabel(`🚉 ${st.name}`, sx, sy, "#0052a5", isHov);
+      if (!state.interacting || isHov) {
+        drawLabel(`🚉 ${st.name}`, sx, sy, "#0052a5", isHov, { type: "grpStn", code: st.key, station: st });
+      }
     }
 
     // Draw saved attractions (group-colored GPS pins)
@@ -2236,12 +2285,15 @@
       ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
       ctx.fillStyle = "#ffffff";
       ctx.fill();
-      if (!state.interacting || isHov) drawLabel(sp.label, sx, sy, "#1b2d42", isHov);
+      if (!state.interacting || isHov) {
+        drawLabel(sp.label, sx, sy, "#1b2d42", isHov, { type: "grpSpot", code: sp.id, spot: sp });
+      }
     }
   }
 
   /* ==================== Dedicated Group Mode (Ultra-Clean Minimalist Basemap) ==================== */
   function renderGroupModeFrame() {
+    clearRenderedLabelBoxes();
     const { k, tx, ty } = state.cam;
     const hover = state.hoverTarget;
     const fast = state.interacting || Boolean(state.animId);
@@ -2425,6 +2477,10 @@
       }
     }
 
+    // Check rendered spot / station / airport text labels too!
+    const grpLblHit = hitTestRenderedLabels(sx, sy);
+    if (grpLblHit) return grpLblHit;
+
     // Allow hovering nearby railway lines when zoomed in (k >= 10)
     if (state.showRailsLayer && state.railLoaded && k >= 10) {
       const mx = (sx - tx) / k;
@@ -2454,6 +2510,9 @@
         }
       }
       if (bestLine) return { type: "railLine", id: bestLine.id, code: `l-${bestLine.id}` };
+    } else {
+      const railLblHitOff = hitTestRenderedLabels(sx, sy);
+      if (railLblHitOff) return railLblHitOff;
     }
 
     return null;
@@ -2567,6 +2626,7 @@
           ctx.strokeText(lbl, sx, ly);
           ctx.fillStyle = isAct ? "#24476e" : "#1b2d42";
           ctx.fillText(lbl, sx, ly);
+          registerLabelHitBox(lbl, sx, ly, "center", lblPx, { type: "pin", code: first.id, muniCode: first.muniCode, cluster: c });
         }
       }
     }
@@ -2902,7 +2962,8 @@
         const key = `${Math.floor(sx / 70)},${Math.floor(sy / 18)}`;
         if (isBatch || isHov || !occupied.has(key)) {
           occupied.add(key);
-          ctx.font = `600 ${Math.round(9.8 * fScale * 10) / 10}px ${mapFont}`;
+          const stnLblPx = Math.round(9.8 * fScale * 10) / 10;
+          ctx.font = `600 ${stnLblPx}px ${mapFont}`;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
           ctx.lineWidth = 2.8;
@@ -2910,6 +2971,7 @@
           ctx.strokeText(s.name, sx + 7, sy);
           ctx.fillStyle = isBatch ? "#1d7a65" : "#0052a5";
           ctx.fillText(s.name, sx + 7, sy);
+          registerLabelHitBox(s.name, sx + 7, sy, "left", stnLblPx, { type: "lassoStation", idx: s.idx, code: `ls-${s.idx}` });
         }
       }
     }
@@ -2954,6 +3016,7 @@
           ctx.strokeText(sp.label, sx, sy + 15.5);
           ctx.fillStyle = isBatch ? "#1d7a65" : "#1b2d42";
           ctx.fillText(sp.label, sx, sy + 15.5);
+          registerLabelHitBox(sp.label, sx, sy + 15.5, "center", lblPx, { type: "lassoSpot", code: sp.id, spot: sp });
         }
       }
     }
@@ -2984,6 +3047,8 @@
           return { type: "lassoStation", idx: s.idx, code: `ls-${s.idx}` };
         }
       }
+      const lassoLblHit = hitTestRenderedLabels(sx, sy, new Set(["lassoSpot", "lassoStation", "airport"]));
+      if (lassoLblHit) return lassoLblHit;
     }
 
     const mx = (sx - tx) / k;
@@ -3178,32 +3243,39 @@
     const my = (sy - ty) / k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    // 2b. District-Scoped Stations (Spots layer — stays in Regions Mode!) & Railway Lines (Rails layer — jumps to Railway Mode!)
+    // 2b. District-Scoped Stations (Spots layer — stays in Regions Mode!) & Rendered Text Labels
+    let clipTargetCache = null;
+    let inClipTarget = false;
     if (isPrefMode && state.railLoaded && (state.showSpotsLayer || state.showRailsLayer)) {
-      const clipTarget = getDistrictClipTarget();
-
-      if (clipTarget && pointInBbox(mx, my, clipTarget.bbox) && ctx.isPointInPath(clipTarget.path2d, mx, my)) {
-        // Check visible pre-cached district stations first (zero per-station isPointInPath!)
-        if (state.showSpotsLayer && clipTarget.stations.length && k >= 6) {
-          const stnHitR = (isMobileViewport() ? 14 : 10) / k;
-          const stnHitRSq = stnHitR * stnHitR;
-          const stns = clipTarget.stations;
-          let bestIdx = -1, bestD = stnHitRSq;
-          for (let i = 0; i < stns.length; i++) {
-            const s = stns[i];
-            const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
-            if (d < bestD) {
-              bestD = d;
-              bestIdx = s.idx;
-            }
-          }
-          if (bestIdx !== -1) {
-            return { type: "regionRailStation", idx: bestIdx, code: `rs-${bestIdx}` };
+      clipTargetCache = getDistrictClipTarget();
+      inClipTarget = Boolean(
+        clipTargetCache && pointInBbox(mx, my, clipTargetCache.bbox) && ctx.isPointInPath(clipTargetCache.path2d, mx, my)
+      );
+      if (inClipTarget && state.showSpotsLayer && clipTargetCache.stations.length && k >= 6) {
+        const stnHitR = (isMobileViewport() ? 14 : 10) / k;
+        const stnHitRSq = stnHitR * stnHitR;
+        const stns = clipTargetCache.stations;
+        let bestIdx = -1, bestD = stnHitRSq;
+        for (let i = 0; i < stns.length; i++) {
+          const s = stns[i];
+          const d = (mx - s.x) * (mx - s.x) + (my - s.y) * (my - s.y);
+          if (d < bestD) {
+            bestD = d;
+            bestIdx = s.idx;
           }
         }
+        if (bestIdx !== -1) {
+          return { type: "regionRailStation", idx: bestIdx, code: `rs-${bestIdx}` };
+        }
+      }
+    }
 
-        // Check district-clipped railway tracks via O(1) spatial grid (click jumps to Railway Mode)
-        if (state.showRailsLayer) {
+    // 2c. Clicking/Hovering any rendered spot, station, or airport text label acts identically to clicking its dot!
+    const regLblHit = hitTestRenderedLabels(sx, sy);
+    if (regLblHit) return regLblHit;
+
+    // 2d. District-clipped railway tracks via O(1) spatial grid (click jumps to Railway Mode)
+    if (inClipTarget && state.showRailsLayer) {
           const tol = (isMobileViewport() ? 10 : 6.5) / k;
           const tolSq = tol * tol;
           const candidates = state.railLineGrid
@@ -3235,8 +3307,6 @@
           if (bestLine) {
             return { type: "regionRailLine", id: bestLine.id, code: `rl-${bestLine.id}` };
           }
-        }
-      }
     }
 
     if (isPrefMode) {
@@ -7564,6 +7634,7 @@
   }
 
   function renderRailwayFrame() {
+    clearRenderedLabelBoxes();
     const { k, tx, ty } = state.cam;
     const hover = state.hoverTarget;
     const fast = state.interacting || Boolean(state.animId);
@@ -7785,7 +7856,7 @@
     const occupied = new Set();
     let labelCount = 0;
     const MAX_LABELS = 26;
-    const tryLabel = (text, sx, sy, color, isBold, force = false) => {
+    const tryLabel = (text, sx, sy, color, isBold, force = false, hitObj = null) => {
       if (!force && (fast || labelCount >= MAX_LABELS)) return;
       const gx = Math.floor(sx / 72);
       const gy = Math.floor(sy / 20);
@@ -7803,6 +7874,7 @@
       ctx.strokeText(text, sx + 7, sy);
       ctx.fillStyle = color;
       ctx.fillText(text, sx + 7, sy);
+      if (hitObj) registerLabelHitBox(text, sx + 7, sy, "left", px, hitObj);
     };
 
     // Spatial-grid viewport station rendering (ONLY visits visible grid cells!)
@@ -7837,7 +7909,7 @@
             ctx.stroke();
 
             if (!fast && (isHub || k >= 14)) {
-              tryLabel(s.name, sx, sy, isHub ? "#1b2d42" : "#44566a", isHub);
+              tryLabel(s.name, sx, sy, isHub ? "#1b2d42" : "#44566a", isHub, false, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
             }
           }
         }
@@ -7869,7 +7941,7 @@
           ctx.stroke();
 
           if (isSelStn || isBatchStn || i === 0 || i === stnIds.length - 1 || i % step === 0 || k >= 6) {
-            tryLabel(s.name, sx, sy, isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#1b2d42"), true);
+            tryLabel(s.name, sx, sy, isBatchStn ? "#1d7a65" : (isSelStn ? "#c84b31" : "#1b2d42"), true, false, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
           }
         }
       }
@@ -7896,7 +7968,7 @@
           ctx.lineWidth = 1.8;
           ctx.strokeStyle = col;
           ctx.stroke();
-          if (k >= 8) tryLabel(s.name, sx, sy, "#2c3e50", false);
+          if (k >= 8) tryLabel(s.name, sx, sy, "#2c3e50", false, false, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
         }
       }
 
@@ -7930,6 +8002,7 @@
         ctx.strokeText(s.name, sx + 14, sy);
         ctx.fillStyle = fillCol;
         ctx.fillText(s.name, sx + 14, sy);
+        registerLabelHitBox(s.name, sx + 14, sy, "left", lblPx, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
       };
 
       // Transfer markers (between rail legs)
@@ -7959,7 +8032,7 @@
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#ffffff";
         ctx.fillText(badgeText, sx, sy + 0.5);
-        tryLabel(s.name, sx + 6, sy, fillCol, true);
+        tryLabel(s.name, sx + 6, sy, fillCol, true, false, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
       };
       if (state.routeOriginIdx != null) drawSinglePin(state.routeOriginIdx, t("rail.pinOrigin"), "#1e8449");
       if (state.routeDestIdx != null) drawSinglePin(state.routeDestIdx, t("rail.pinDest"), "#c84b31");
@@ -8000,7 +8073,7 @@
         ctx.stroke();
 
         if (hovT > 0.25) {
-          tryLabel(s.name, sx + 3, sy, accentCol, true, true);
+          tryLabel(s.name, sx + 3, sy, accentCol, true, true, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
         }
       }
     }
@@ -8022,7 +8095,7 @@
         ctx.lineWidth = 2.2;
         ctx.strokeStyle = "#ffffff";
         ctx.stroke();
-        tryLabel(s.name, sx, sy, "#c84b31", true);
+        tryLabel(s.name, sx, sy, "#c84b31", true, false, { type: "railStation", idx: s.idx, code: `s-${s.idx}` });
       }
     }
 
@@ -8153,6 +8226,7 @@
           ctx.strokeText(sp.label, sx, sy + 15.5);
           ctx.fillStyle = "#a93226";
           ctx.fillText(sp.label, sx, sy + 15.5);
+          registerLabelHitBox(sp.label, sx, sy + 15.5, "center", lblPx, { type: "railSpot", code: sp.id, spot: sp });
         }
       }
     }
@@ -8244,6 +8318,10 @@
         if (bestIdx !== -1) return { type: "railStation", idx: bestIdx, code: `s-${bestIdx}` };
       }
 
+      // 2b. Check rendered station / nearby-spot / airport text labels before falling back to track lines!
+      const railLblHit = hitTestRenderedLabels(sx, sy);
+      if (railLblHit) return railLblHit;
+
       // 3. O(1) Spatial-Grid Rail Line Hit-Testing (checks ~5 local lines instead of 607!)
       const tol = (isMobileViewport() ? 13 : 9) / k;
       const tolSq = tol * tol;
@@ -8279,6 +8357,9 @@
       }
 
       if (bestLine) return { type: "railLine", id: bestLine.id, code: `l-${bestLine.id}` };
+    } else {
+      const railLblHitOff = hitTestRenderedLabels(sx, sy);
+      if (railLblHitOff) return railLblHitOff;
     }
 
     // 4. Open Administrative Region (Prefecture) click in Railway Mode -> Quick switch to Regions Mode!
@@ -10608,6 +10689,8 @@
           prefCount: state.prefItems.length,
           pinCount: state.activePins.length,
           airportCount: state.compiledAirports.length,
+          labelBoxCount: state.renderedLabelBoxes.length,
+          labelBoxes: state.renderedLabelBoxes.slice(0, 20),
         }),
         selectAirport,
         encodeSharePayload,
