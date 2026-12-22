@@ -215,7 +215,9 @@
     pendingGroupStationName: "",
     pendingOpenGroupsAfterSignIn: false,
     pendingOpenFeedbackAfterSignIn: false,
+    pendingSaveSharedTripAfterSignIn: false,
     pendingCustomTarget: null,
+    sharedTrip: null, // { id: '__shared__', name, note, author, color, attractionIds, stationIds, customSpots }
     mergedCloudFavsUid: null,
 
     // Community Attractions (Per-Prefecture Lazy Loaded + Cached)
@@ -303,6 +305,8 @@
     batchBarText: document.getElementById("batch-bar-text"),
     btnBatchAddGroup: document.getElementById("btn-batch-add-group"),
     btnBatchClear: document.getElementById("btn-batch-clear"),
+    shareToast: document.getElementById("share-toast"),
+    tripImportInput: document.getElementById("trip-import-input"),
 
     searchWrap: document.getElementById("search-wrap"),
     btnMobileSearch: document.getElementById("btn-mobile-search"),
@@ -566,7 +570,9 @@
     } else if (state.appMode === "groups") {
       renderGroupModeBar();
       if (!el.drawer.classList.contains("closed")) renderGroupsDrawer();
-      el.mapHintText.textContent = state.user ? t("groups.modeHint") : t("groups.modeHintSignIn");
+      el.mapHintText.textContent = state.sharedTrip
+        ? t("share.sharedModeBarTag", { name: state.sharedTrip.name })
+        : (state.user ? t("groups.modeHint") : t("groups.modeHintSignIn"));
     } else if (state.mode === "favorites") {
       renderFavoritesDrawer();
     } else if (state.mode === "groups") {
@@ -1420,6 +1426,9 @@
       pushUnique(list);
     }
     pushUnique(state.myCommunityAtts);
+    if (state.sharedTrip && Array.isArray(state.sharedTrip.customSpots)) {
+      pushUnique(state.sharedTrip.customSpots);
+    }
 
     const byId = new Map();
     const byPref = new Map();
@@ -2099,6 +2108,7 @@
   }
 
   function getGroupModeTargets() {
+    if (state.sharedTrip) return [state.sharedTrip];
     if (!state.groups.length) return [];
     if (state.activeGroupMapFilterId) {
       const one = state.groups.find((g) => g.id === state.activeGroupMapFilterId);
@@ -4514,18 +4524,52 @@
     updateBreadcrumb();
 
     const favList = allAttractions().filter((a) => state.favorites.has(a.id));
+    const favActionBar = `
+      <div class="share-action-row">
+        ${favList.length ? `
+          <button type="button" class="share-btn primary" id="btn-fav-share-link">${escapeHtml(t("share.copyLinkBtn"))}</button>
+          <button type="button" class="share-btn" id="btn-fav-export-json">${escapeHtml(t("share.exportJsonBtn"))}</button>
+          <button type="button" class="share-btn" id="btn-fav-export-kml">${escapeHtml(t("share.exportKmlBtn"))}</button>
+        ` : ""}
+        <button type="button" class="share-btn" id="btn-fav-import-json">${escapeHtml(t("share.importJsonBtn"))}</button>
+      </div>
+    `;
     if (!favList.length) {
       el.drawerBody.innerHTML = `
+        ${favActionBar}
         <div class="guide-card">
           <div class="guide-icon">❤️</div>
           <h4>${escapeHtml(t("favorites.emptyTitle"))}</h4>
           <p>${escapeHtml(t("favorites.emptyDesc"))}</p>
         </div>
       `;
+      const impBtn = document.getElementById("btn-fav-import-json");
+      if (impBtn) impBtn.addEventListener("click", triggerTripJsonImport);
       return;
     }
 
-    el.drawerBody.innerHTML = favList.map((a) => buildCardHtml(a, true)).join("");
+    el.drawerBody.innerHTML = favActionBar + favList.map((a) => buildCardHtml(a, true)).join("");
+    const favIds = favList.map((a) => a.id);
+    const shareFavBtn = document.getElementById("btn-fav-share-link");
+    if (shareFavBtn) {
+      shareFavBtn.addEventListener("click", () =>
+        shareTripAsLink({ title: t("share.myFavsTitle"), color: "#c84b31", attractionIds: favIds, stationIds: [] })
+      );
+    }
+    const expFavJson = document.getElementById("btn-fav-export-json");
+    if (expFavJson) {
+      expFavJson.addEventListener("click", () =>
+        exportTripAsJson({ title: t("share.myFavsTitle"), color: "#c84b31", attractionIds: favIds, stationIds: [], includeAllCustom: true })
+      );
+    }
+    const expFavKml = document.getElementById("btn-fav-export-kml");
+    if (expFavKml) {
+      expFavKml.addEventListener("click", () =>
+        exportTripAsKml({ title: t("share.myFavsTitle"), attractionIds: favIds, stationIds: [] })
+      );
+    }
+    const impFavBtn = document.getElementById("btn-fav-import-json");
+    if (impFavBtn) impFavBtn.addEventListener("click", triggerTripJsonImport);
     bindCardEvents(el.drawerBody);
   }
 
@@ -5103,6 +5147,22 @@
 
   function renderGroupModeBar() {
     if (!el.groupModeBar) return;
+    if (state.sharedTrip) {
+      const st = state.sharedTrip;
+      el.groupModeBar.innerHTML = `
+        <span class="group-mode-chip shared-chip">${escapeHtml(t("share.sharedModeBarTag", { name: st.name }))}</span>
+        <button type="button" class="group-mode-chip active" id="btn-gmb-shared-save-grp">${escapeHtml(t("share.saveToGroupBtn"))}</button>
+        <button type="button" class="group-mode-chip" id="btn-gmb-shared-save-fav">${escapeHtml(t("share.saveToFavsBtn"))}</button>
+        <button type="button" class="group-mode-chip" id="btn-gmb-shared-exit">${escapeHtml(t("share.exitSharedBtn"))}</button>
+      `;
+      const bGrp = document.getElementById("btn-gmb-shared-save-grp");
+      if (bGrp) bGrp.addEventListener("click", saveSharedTripToMyGroup);
+      const bFav = document.getElementById("btn-gmb-shared-save-fav");
+      if (bFav) bFav.addEventListener("click", saveSharedTripToFavorites);
+      const bExit = document.getElementById("btn-gmb-shared-exit");
+      if (bExit) bExit.addEventListener("click", exitSharedTrip);
+      return;
+    }
     if (!state.user) {
       el.groupModeBar.innerHTML = `
         <button type="button" class="group-mode-chip create-chip" id="btn-gmb-signin">
@@ -5157,9 +5217,9 @@
   }
 
   function focusGroupModeCamera(groupId = state.activeGroupMapFilterId, duration = 360) {
-    const targets = groupId
-      ? state.groups.filter((g) => g.id === groupId)
-      : state.groups;
+    const targets = state.sharedTrip
+      ? [state.sharedTrip]
+      : (groupId ? state.groups.filter((g) => g.id === groupId) : state.groups);
     const { spots, stations } = getGroupMapItems(targets);
     // Include coordinates even if one layer is currently toggled OFF so focusing never gets lost
     const pts = [
@@ -5253,6 +5313,7 @@
     state.pendingGroupStationName = opts.pendingStationName || "";
     state.pendingOpenGroupsAfterSignIn = Boolean(opts.openGroupsAfter);
     state.pendingOpenFeedbackAfterSignIn = Boolean(opts.openFeedbackAfter);
+    state.pendingSaveSharedTripAfterSignIn = Boolean(opts.saveSharedTripAfter);
     state.pendingBatchPickerAfterSignIn = Boolean(opts.openBatchPickerAfter);
     state.pendingCustomTarget = opts.pendingCustomTarget || null;
     if (el.authErrorMsg) {
@@ -5274,6 +5335,7 @@
     state.pendingGroupStationName = "";
     state.pendingOpenGroupsAfterSignIn = false;
     state.pendingOpenFeedbackAfterSignIn = false;
+    state.pendingSaveSharedTripAfterSignIn = false;
     state.pendingBatchPickerAfterSignIn = false;
     state.pendingCustomTarget = null;
   }
@@ -5290,10 +5352,13 @@
       const pendingStnName = state.pendingGroupStationName;
       const openGroups = state.pendingOpenGroupsAfterSignIn;
       const openFeedback = state.pendingOpenFeedbackAfterSignIn;
+      const saveSharedTrip = state.pendingSaveSharedTripAfterSignIn;
       const openBatchPicker = state.pendingBatchPickerAfterSignIn;
       const pendingCustom = state.pendingCustomTarget;
       closeAuthModal();
-      if (openBatchPicker) {
+      if (saveSharedTrip) {
+        saveSharedTripToMyGroup();
+      } else if (openBatchPicker) {
         openGroupPickerModalBatch();
       } else if (pendingAid) {
         openGroupPickerModal(pendingAid);
@@ -5327,6 +5392,501 @@
     }
   }
 
+  /* ==================== Trip Sharing (#share=...), JSON Export/Import & Google Maps KML ==================== */
+  let shareToastTimer = 0;
+  function showShareToast(msg, durationMs = 3600) {
+    if (!el.shareToast) return;
+    el.shareToast.textContent = msg;
+    el.shareToast.classList.remove("hidden");
+    clearTimeout(shareToastTimer);
+    shareToastTimer = setTimeout(() => {
+      if (el.shareToast) el.shareToast.classList.add("hidden");
+    }, durationMs);
+  }
+
+  function bytesToBase64Url(bytes) {
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+
+  function base64UrlToBytes(b64u) {
+    const pad = "=".repeat((4 - (b64u.length % 4)) % 4);
+    const b64 = b64u.replace(/-/g, "+").replace(/_/g, "/") + pad;
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function encodeSharePayload(obj) {
+    const rawBytes = new TextEncoder().encode(JSON.stringify(obj));
+    if (typeof CompressionStream === "function") {
+      try {
+        const cs = new CompressionStream("deflate-raw");
+        const writer = cs.writable.getWriter();
+        writer.write(rawBytes);
+        writer.close();
+        const buf = await new Response(cs.readable).arrayBuffer();
+        return "z." + bytesToBase64Url(new Uint8Array(buf));
+      } catch (_) {}
+    }
+    return "u." + bytesToBase64Url(rawBytes);
+  }
+
+  async function decodeSharePayload(token) {
+    const s = String(token || "").trim();
+    if (!s) return null;
+    if (s.startsWith("z.") && typeof DecompressionStream === "function") {
+      const bytes = base64UrlToBytes(s.slice(2));
+      const ds = new DecompressionStream("deflate-raw");
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const text = await new Response(ds.readable).text();
+      return JSON.parse(text);
+    }
+    if (s.startsWith("u.")) {
+      const bytes = base64UrlToBytes(s.slice(2));
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+    return null;
+  }
+
+  function sanitizeSharedCustomSpot(raw, { keepImages = false } = {}) {
+    if (!raw || typeof raw !== "object") return null;
+    const name = String(raw.name || "").trim().slice(0, 80);
+    if (!name) return null;
+    const id = String(raw.id || `imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`).slice(0, 80);
+    const lat = typeof raw.lat === "number" ? raw.lat : Number(raw.lat);
+    const lon = typeof raw.lon === "number" ? raw.lon : Number(raw.lon);
+    const validGps =
+      raw.lat != null && raw.lon != null &&
+      Number.isFinite(lat) && Number.isFinite(lon) &&
+      lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154;
+    const cleanImgs = keepImages && Array.isArray(raw.images)
+      ? raw.images.filter((u) => typeof u === "string" && (u.startsWith("data:image/jpeg;base64,") || u.startsWith("https://")) && u.length <= 160000).slice(0, 3)
+      : [];
+    return {
+      id,
+      prefCode: String(raw.prefCode || "13").slice(0, 2),
+      municipalityCode: String(raw.municipalityCode || "").slice(0, 10),
+      municipalityName: String(raw.municipalityName || "").trim().slice(0, 80),
+      name,
+      nameJa: String(raw.nameJa || name).trim().slice(0, 80),
+      category: String(raw.category || "私房景點").trim().slice(0, 40),
+      tagline: String(raw.tagline || "").trim().slice(0, 160),
+      description: String(raw.description || "").trim().slice(0, 1200),
+      highlights: [],
+      access: String(raw.access || "").trim().slice(0, 200),
+      bestSeason: String(raw.bestSeason || "四季皆宜").trim().slice(0, 80),
+      hours: String(raw.hours || "").trim().slice(0, 120),
+      images: cleanImgs,
+      ...(validGps ? { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 } : {}),
+      isCustom: true,
+    };
+  }
+
+  function collectCustomSpotsForIds(attractionIds, { includeAllCustom = false, keepImages = false } = {}) {
+    const baseSet = new Set(state.baseAttractions.map((a) => a.id));
+    const attById = getAttractionByIdMap();
+    const out = [];
+    const seen = new Set();
+    const pushIfCustom = (a) => {
+      if (!a || !a.id || baseSet.has(a.id) || seen.has(a.id)) return;
+      const clean = sanitizeSharedCustomSpot(a, { keepImages });
+      if (clean) {
+        seen.add(clean.id);
+        out.push(clean);
+      }
+    };
+    for (const id of attractionIds || []) {
+      pushIfCustom(attById.get(id));
+    }
+    if (includeAllCustom) {
+      state.customAttractions.forEach(pushIfCustom);
+      state.myCommunityAtts.forEach(pushIfCustom);
+    }
+    return out;
+  }
+
+  async function shareTripAsLink({ title, note = "", color = "#c84b31", attractionIds = [], stationIds = [] }) {
+    const cleanIds = Array.from(new Set((attractionIds || []).map(String))).slice(0, 150);
+    const cleanStns = Array.from(new Set((stationIds || []).map(String))).slice(0, 150);
+    const cust = collectCustomSpotsForIds(cleanIds, { includeAllCustom: false, keepImages: false }).slice(0, 30);
+    // Also include user's own personal spots if sharing Favorites and none were favorited yet
+    if (!cleanIds.length && !cleanStns.length && !cust.length) {
+      showShareToast(t("share.emptyToShare"));
+      return;
+    }
+    const author = state.user ? (state.user.displayName || "").split(/\s+/)[0].slice(0, 32) : "";
+    const payload = {
+      v: 1,
+      t: String(title || t("share.sharedDefaultTitle")).slice(0, 60),
+      n: String(note || "").slice(0, 180),
+      a: author,
+      c: /^#[0-9a-fA-F]{6}$/.test(String(color || "")) ? color : "#c84b31",
+      ids: cleanIds,
+      stns: cleanStns,
+      ...(cust.length ? { cust } : {}),
+    };
+    const token = await encodeSharePayload(payload);
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    const url = `${baseUrl}#share=${token}`;
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      }
+    } catch (_) {}
+    if (copied) {
+      showShareToast(t("share.linkCopied"), 4200);
+    } else {
+      window.prompt(t("share.linkCopyPrompt"), url);
+    }
+  }
+
+  function downloadTextFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 200);
+  }
+
+  function exportTripAsJson({ title, note = "", color = "#c84b31", attractionIds = [], stationIds = [], includeAllGroups = false, includeAllCustom = false }) {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const author = state.user ? (state.user.displayName || "").slice(0, 60) : "";
+    if (includeAllGroups) {
+      const allAttIds = new Set(Array.from(state.favorites));
+      const allStnIds = new Set();
+      state.groups.forEach((g) => {
+        (g.attractionIds || []).forEach((id) => allAttIds.add(id));
+        (g.stationIds || []).forEach((sk) => allStnIds.add(sk));
+      });
+      const customSpots = collectCustomSpotsForIds(Array.from(allAttIds), { includeAllCustom: true, keepImages: true });
+      const data = {
+        version: 1,
+        app: "JapanMap",
+        exportedAt: new Date().toISOString(),
+        author,
+        title: title || "日本旅圖個人備份",
+        favorites: Array.from(state.favorites),
+        groups: state.groups.map((g) => ({
+          name: g.name,
+          note: g.note || "",
+          color: g.color || "#c84b31",
+          attractionIds: g.attractionIds || [],
+          stationIds: g.stationIds || [],
+        })),
+        customAttractions: customSpots,
+      };
+      downloadTextFile(`japanmap-backup-${today}.json`, JSON.stringify(data, null, 2), "application/json;charset=utf-8");
+      showShareToast(t("share.exportedJson", { spots: allAttIds.size, stns: allStnIds.size }));
+      return;
+    }
+
+    const cleanIds = Array.from(new Set((attractionIds || []).map(String)));
+    const cleanStns = Array.from(new Set((stationIds || []).map(String)));
+    const customSpots = collectCustomSpotsForIds(cleanIds, { includeAllCustom, keepImages: true });
+    // Ensure custom spots are also included in attractionIds if exporting personal spots
+    if (includeAllCustom) {
+      customSpots.forEach((c) => {
+        if (!cleanIds.includes(c.id)) cleanIds.push(c.id);
+      });
+    }
+    const data = {
+      version: 1,
+      app: "JapanMap",
+      exportedAt: new Date().toISOString(),
+      author,
+      title: title || t("share.sharedDefaultTitle"),
+      note: note || "",
+      color: color || "#c84b31",
+      attractionIds: cleanIds,
+      stationIds: cleanStns,
+      customAttractions: customSpots,
+    };
+    const safeTitle = String(data.title || "trip").replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 32);
+    downloadTextFile(`japanmap-${safeTitle}-${today}.json`, JSON.stringify(data, null, 2), "application/json;charset=utf-8");
+    showShareToast(t("share.exportedJson", { spots: cleanIds.length, stns: cleanStns.length }));
+  }
+
+  function escapeXml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+
+  function exportTripAsKml({ title, note = "", attractionIds = [], stationIds = [] }) {
+    const attById = getAttractionByIdMap();
+    const placemarks = [];
+    for (const id of attractionIds || []) {
+      const a = attById.get(id);
+      if (!a || typeof a.lon !== "number" || typeof a.lat !== "number") continue;
+      const desc = [attrMuni(a), attrCategory(a.category), attrTagline(a), a.access || ""].filter(Boolean).join(" · ");
+      placemarks.push(
+        `    <Placemark>\n` +
+        `      <name>${escapeXml(attrName(a))}</name>\n` +
+        `      <description>${escapeXml(desc)}</description>\n` +
+        `      <Point><coordinates>${a.lon},${a.lat},0</coordinates></Point>\n` +
+        `    </Placemark>`
+      );
+    }
+    for (const sk of stationIds || []) {
+      const p = parseStationKey(sk);
+      if (p.lon == null || p.lat == null) continue;
+      placemarks.push(
+        `    <Placemark>\n` +
+        `      <name>${escapeXml(`🚉 ${p.name}`)}</name>\n` +
+        `      <description>Japan Railway Station</description>\n` +
+        `      <Point><coordinates>${p.lon},${p.lat},0</coordinates></Point>\n` +
+        `    </Placemark>`
+      );
+    }
+    if (!placemarks.length) {
+      showShareToast(t("share.emptyToShare"));
+      return;
+    }
+    const docName = title || t("share.sharedDefaultTitle");
+    const kml =
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<kml xmlns="http://www.opengis.net/kml/2.2">\n` +
+      `  <Document>\n` +
+      `    <name>${escapeXml(docName)}</name>\n` +
+      `    <description>${escapeXml(note || "Exported from Japan Travel Atlas")}</description>\n` +
+      `${placemarks.join("\n")}\n` +
+      `  </Document>\n` +
+      `</kml>\n`;
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const safeTitle = String(docName).replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 32);
+    downloadTextFile(`japanmap-${safeTitle}-${today}.kml`, kml, "application/vnd.google-earth.kml+xml;charset=utf-8");
+    showShareToast(t("share.exportedKml"));
+  }
+
+  async function openSharedTrip(tripObj) {
+    if (!tripObj) return;
+    state.sharedTrip = {
+      id: "__shared__",
+      name: String(tripObj.name || t("share.sharedDefaultTitle")).slice(0, 60),
+      note: String(tripObj.note || "").slice(0, 200),
+      author: String(tripObj.author || "").slice(0, 40),
+      color: /^#[0-9a-fA-F]{6}$/.test(String(tripObj.color || "")) ? tripObj.color : "#c84b31",
+      attractionIds: Array.from(new Set((tripObj.attractionIds || []).map(String))).slice(0, 250),
+      stationIds: Array.from(new Set((tripObj.stationIds || []).map(String))).slice(0, 250),
+      customSpots: Array.isArray(tripObj.customSpots) ? tripObj.customSpots : [],
+    };
+    invalidateAttractionCache();
+    state.groupsCacheVer++;
+    state.groupMapItemsCache = null;
+
+    if (state.appMode !== "groups") {
+      await setAppMode("groups");
+    } else {
+      renderGroupModeBar();
+      renderGroupsDrawer();
+      focusGroupModeCamera(null, 360);
+      scheduleRender();
+    }
+  }
+
+  function exitSharedTrip() {
+    state.sharedTrip = null;
+    invalidateAttractionCache();
+    state.groupsCacheVer++;
+    state.groupMapItemsCache = null;
+    if (window.location.hash && window.location.hash.startsWith("#share=")) {
+      try {
+        history.replaceState(null, "", window.location.pathname + window.location.search);
+      } catch (_) {
+        window.location.hash = "";
+      }
+    }
+    if (state.appMode === "groups") {
+      renderGroupModeBar();
+      renderGroupsDrawer();
+      focusGroupModeCamera(state.activeGroupMapFilterId, 320);
+      scheduleRender();
+    }
+  }
+
+  function mergeCustomSpotsLocally(spots) {
+    if (!Array.isArray(spots) || !spots.length) return 0;
+    const existingIds = new Set(state.customAttractions.map((a) => a.id));
+    let added = 0;
+    for (const s of spots) {
+      const clean = sanitizeSharedCustomSpot(s, { keepImages: true });
+      if (!clean || existingIds.has(clean.id)) continue;
+      state.customAttractions.push(clean);
+      existingIds.add(clean.id);
+      added++;
+    }
+    if (added > 0) {
+      invalidateAttractionCache();
+      if (typeof saveWebStore === "function") saveWebStore();
+    }
+    return added;
+  }
+
+  async function saveSharedTripToMyGroup() {
+    if (!state.sharedTrip) return;
+    if (!state.user || !window.FirebaseClient) {
+      openAuthModal({ saveSharedTripAfter: true });
+      return;
+    }
+    const st = state.sharedTrip;
+    try {
+      mergeCustomSpotsLocally(st.customSpots);
+      const newGid = await window.FirebaseClient.createGroup({
+        name: st.name.slice(0, 50),
+        note: st.note || (st.author ? t("share.sharedBy", { author: st.author }) : ""),
+        color: st.color,
+        attractionIds: st.attractionIds,
+        stationIds: st.stationIds,
+      });
+      const savedName = st.name;
+      state.sharedTrip = null;
+      invalidateAttractionCache();
+      state.groupsCacheVer++;
+      state.groupMapItemsCache = null;
+      if (window.location.hash && window.location.hash.startsWith("#share=")) {
+        try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (_) {}
+      }
+      state.selectedGroupId = newGid;
+      state.activeGroupMapFilterId = newGid;
+      showShareToast(t("share.savedToGroupToast", { name: savedName }), 4000);
+      renderGroupModeBar();
+      renderGroupsDrawer();
+      scheduleRender();
+    } catch (err) {
+      console.error("Failed to save shared trip:", err);
+      alert(err.message || "Save failed");
+    }
+  }
+
+  function saveSharedTripToFavorites() {
+    if (!state.sharedTrip) return;
+    const st = state.sharedTrip;
+    mergeCustomSpotsLocally(st.customSpots);
+    let added = 0;
+    for (const id of st.attractionIds || []) {
+      if (!state.favorites.has(id)) {
+        state.favorites.add(id);
+        added++;
+      }
+    }
+    syncFavorites();
+    showShareToast(t("share.savedToFavsToast", { n: added || st.attractionIds.length }));
+  }
+
+  function triggerTripJsonImport() {
+    if (!el.tripImportInput) return;
+    el.tripImportInput.value = "";
+    el.tripImportInput.click();
+  }
+
+  async function handleTripJsonFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== "object") throw new Error("invalid");
+
+      const cleanCust = Array.isArray(parsed.customAttractions)
+        ? parsed.customAttractions.map((s) => sanitizeSharedCustomSpot(s, { keepImages: true })).filter(Boolean).slice(0, 100)
+        : [];
+
+      // Case 1: Single shared trip export (has attractionIds or stationIds)
+      if (Array.isArray(parsed.attractionIds) || Array.isArray(parsed.stationIds)) {
+        const ids = Array.from(new Set((parsed.attractionIds || []).map(String)));
+        cleanCust.forEach((c) => { if (!ids.includes(c.id)) ids.push(c.id); });
+        const stns = Array.from(new Set((parsed.stationIds || []).map(String)));
+        if (!ids.length && !stns.length) throw new Error("empty");
+        await openSharedTrip({
+          name: parsed.title || t("share.sharedDefaultTitle"),
+          note: parsed.note || "",
+          author: parsed.author || "",
+          color: parsed.color || "#c84b31",
+          attractionIds: ids,
+          stationIds: stns,
+          customSpots: cleanCust,
+        });
+        showShareToast(t("share.importedPreviewToast", { name: state.sharedTrip.name, spots: ids.length, stns: stns.length }), 4500);
+        return;
+      }
+
+      // Case 2: Full backup export (has groups or favorites)
+      if (Array.isArray(parsed.groups) || Array.isArray(parsed.favorites)) {
+        const allIds = new Set((parsed.favorites || []).map(String));
+        const allStns = new Set();
+        (parsed.groups || []).forEach((g) => {
+          (g.attractionIds || []).forEach((id) => allIds.add(String(id)));
+          (g.stationIds || []).forEach((sk) => allStns.add(String(sk)));
+        });
+        cleanCust.forEach((c) => allIds.add(c.id));
+        if (!allIds.size && !allStns.size) throw new Error("empty");
+        await openSharedTrip({
+          name: parsed.title || (parsed.groups && parsed.groups[0] && parsed.groups[0].name) || t("share.sharedDefaultTitle"),
+          note: parsed.author ? t("share.sharedBy", { author: parsed.author }) : "",
+          author: parsed.author || "",
+          color: (parsed.groups && parsed.groups[0] && parsed.groups[0].color) || "#c84b31",
+          attractionIds: Array.from(allIds),
+          stationIds: Array.from(allStns),
+          customSpots: cleanCust,
+        });
+        showShareToast(t("share.importedPreviewToast", { name: state.sharedTrip.name, spots: allIds.size, stns: allStns.size }), 4500);
+        return;
+      }
+
+      throw new Error("invalid");
+    } catch (_) {
+      showShareToast(t("share.importInvalid"), 4000);
+    }
+  }
+
+  async function checkSharedTripFromHash() {
+    const hash = window.location.hash || "";
+    if (!hash.startsWith("#share=")) return;
+    const token = hash.slice(7).trim();
+    if (!token) return;
+    try {
+      const data = await decodeSharePayload(token);
+      if (!data || typeof data !== "object") throw new Error("bad");
+      const cleanCust = Array.isArray(data.cust)
+        ? data.cust.map((s) => sanitizeSharedCustomSpot(s, { keepImages: false })).filter(Boolean).slice(0, 40)
+        : [];
+      const ids = Array.from(new Set((data.ids || []).map(String)));
+      cleanCust.forEach((c) => { if (!ids.includes(c.id)) ids.push(c.id); });
+      const stns = Array.from(new Set((data.stns || []).map(String)));
+      if (!ids.length && !stns.length) throw new Error("empty");
+      await openSharedTrip({
+        name: data.t || t("share.sharedDefaultTitle"),
+        note: data.n || "",
+        author: data.a || "",
+        color: data.c || "#c84b31",
+        attractionIds: ids,
+        stationIds: stns,
+        customSpots: cleanCust,
+      });
+    } catch (err) {
+      console.warn("Failed to decode shared trip link:", err);
+      showShareToast(t("share.sharedLinkInvalid"), 4000);
+    }
+  }
+
   function renderGroupsDrawer() {
     state.mode = "groups";
     el.app.classList.add("in-subview");
@@ -5336,11 +5896,97 @@
     openDrawer();
     updateBreadcrumb();
 
+    // Shared Trip Preview View (Works for BOTH signed-in users AND guests with zero login wall!)
+    if (state.sharedTrip) {
+      const st = state.sharedTrip;
+      const attById = getAttractionByIdMap();
+      const items = (st.attractionIds || []).map((id) => attById.get(id)).filter(Boolean);
+      const stnKeys = Array.isArray(st.stationIds) ? st.stationIds : [];
+      el.drawerKicker.textContent = t("share.sharedKicker");
+      el.drawerTitle.textContent = `🎁 ${st.name}`;
+      el.drawerSubtitle.textContent = st.note || `${t("share.sharedBy", { author: st.author || t("share.sharedDefaultAuthor") })} · ${formatGroupSummaryCount(st)}`;
+
+      const stnSectionHtml = stnKeys.length
+        ? `
+          <div class="drawer-section-bar">
+            <h3>${escapeHtml(t("groups.sectionStations", { n: stnKeys.length }))}</h3>
+          </div>
+          ${stnKeys.map((sk) => {
+            const parsed = parseStationKey(sk);
+            const sIdx = state.railLoaded ? findStationIndexByKey(sk) : -1;
+            const sObj = sIdx >= 0 ? state.railCompiledStations[sIdx] : null;
+            const linesPreview = sObj
+              ? sObj.lines.slice(0, 3).map((lid) => state.railCompiledById.get(lid)?.name).filter(Boolean).join(" · ")
+              : "";
+            return `
+              <div class="group-stn-card">
+                <div class="group-stn-top">
+                  <div>
+                    <div class="group-stn-name">🚉 ${escapeHtml(parsed.name)}</div>
+                    ${linesPreview ? `<div class="group-stn-sub">${escapeHtml(linesPreview)}${sObj && sObj.lines.length > 3 ? ` +${sObj.lines.length - 3}` : ""}</div>` : ""}
+                  </div>
+                </div>
+                <div class="group-stn-actions">
+                  <button type="button" class="group-jump-btn" data-jump-stn="${escapeHtml(sk)}">🚅 ${escapeHtml(t("groups.jumpToRailMap"))}</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        `
+        : "";
+
+      const spotSectionHtml = items.length
+        ? `
+          <div class="drawer-section-bar">
+            <h3>${escapeHtml(t("groups.sectionSpots", { n: items.length }))}</h3>
+          </div>
+          ${items.map((a) => buildCardHtml(a, true)).join("")}
+        `
+        : "";
+
+      el.drawerBody.innerHTML = `
+        <div class="shared-trip-hero">
+          <div class="shared-trip-meta">
+            <strong>${escapeHtml(t("share.sharedBy", { author: st.author || t("share.sharedDefaultAuthor") }))}</strong>
+            · ${escapeHtml(formatGroupSummaryCount(st))}
+            ${st.customSpots.length ? ` · ${escapeHtml(t("share.customSpotCount", { n: st.customSpots.length }))}` : ""}
+          </div>
+          <div class="share-action-row" style="margin-bottom:0">
+            <button type="button" class="share-btn accent" id="btn-shared-save-grp">${escapeHtml(t("share.saveToGroupBtn"))}</button>
+            <button type="button" class="share-btn primary" id="btn-shared-save-fav">${escapeHtml(t("share.saveToFavsBtn"))}</button>
+            <button type="button" class="share-btn" id="btn-shared-export-kml">${escapeHtml(t("share.exportKmlBtn"))}</button>
+            <button type="button" class="share-btn" id="btn-shared-exit">${escapeHtml(t("share.exitSharedBtn"))}</button>
+          </div>
+        </div>
+        ${stnSectionHtml}${spotSectionHtml}
+      `;
+
+      document.getElementById("btn-shared-save-grp").addEventListener("click", saveSharedTripToMyGroup);
+      document.getElementById("btn-shared-save-fav").addEventListener("click", saveSharedTripToFavorites);
+      document.getElementById("btn-shared-export-kml").addEventListener("click", () =>
+        exportTripAsKml({ title: st.name, note: st.note, attractionIds: st.attractionIds, stationIds: st.stationIds })
+      );
+      document.getElementById("btn-shared-exit").addEventListener("click", exitSharedTrip);
+      el.drawerBody.querySelectorAll("[data-jump-stn]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const sk = btn.dataset.jumpStn;
+          await setAppMode("railway");
+          const sIdx = findStationIndexByKey(sk);
+          if (sIdx >= 0) selectRailStation(sIdx, { pan: true });
+        });
+      });
+      bindCardEvents(el.drawerBody);
+      return;
+    }
+
     if (!state.user) {
       el.drawerKicker.textContent = "GOOGLE ACCOUNT";
       el.drawerTitle.textContent = t("groups.drawerTitle");
       el.drawerSubtitle.textContent = t("groups.drawerSubtitle");
       el.drawerBody.innerHTML = `
+        <div class="share-action-row">
+          <button type="button" class="share-btn" id="btn-groups-guest-import">${escapeHtml(t("share.importJsonBtn"))}</button>
+        </div>
         <div class="guide-card">
           <div class="guide-icon">🗂️</div>
           <h4>${escapeHtml(t("groups.loginRequiredTitle"))}</h4>
@@ -5356,6 +6002,8 @@
           </button>
         </div>
       `;
+      const impGuest = document.getElementById("btn-groups-guest-import");
+      if (impGuest) impGuest.addEventListener("click", triggerTripJsonImport);
       const cta = document.getElementById("btn-groups-signin-cta");
       if (cta) cta.addEventListener("click", () => openAuthModal({ openGroupsAfter: true }));
       return;
@@ -5435,8 +6083,51 @@
             <button type="button" class="group-icon-btn" id="btn-group-edit-cur">${escapeHtml(t("groups.rename"))}</button>
           </div>
         </div>
+        ${(items.length || stnKeys.length) ? `
+          <div class="share-action-row">
+            <button type="button" class="share-btn primary" id="btn-group-share-link">${escapeHtml(t("share.copyLinkBtn"))}</button>
+            <button type="button" class="share-btn" id="btn-group-export-json">${escapeHtml(t("share.exportJsonBtn"))}</button>
+            <button type="button" class="share-btn" id="btn-group-export-kml">${escapeHtml(t("share.exportKmlBtn"))}</button>
+          </div>
+        ` : ""}
         ${contentHtml}
       `;
+
+      const grpShareBtn = document.getElementById("btn-group-share-link");
+      if (grpShareBtn) {
+        grpShareBtn.addEventListener("click", () =>
+          shareTripAsLink({
+            title: selectedGroup.name,
+            note: selectedGroup.note || "",
+            color: selectedGroup.color || "#c84b31",
+            attractionIds: selectedGroup.attractionIds || [],
+            stationIds: stnKeys,
+          })
+        );
+      }
+      const grpJsonBtn = document.getElementById("btn-group-export-json");
+      if (grpJsonBtn) {
+        grpJsonBtn.addEventListener("click", () =>
+          exportTripAsJson({
+            title: selectedGroup.name,
+            note: selectedGroup.note || "",
+            color: selectedGroup.color || "#c84b31",
+            attractionIds: selectedGroup.attractionIds || [],
+            stationIds: stnKeys,
+          })
+        );
+      }
+      const grpKmlBtn = document.getElementById("btn-group-export-kml");
+      if (grpKmlBtn) {
+        grpKmlBtn.addEventListener("click", () =>
+          exportTripAsKml({
+            title: selectedGroup.name,
+            note: selectedGroup.note || "",
+            attractionIds: selectedGroup.attractionIds || [],
+            stationIds: stnKeys,
+          })
+        );
+      }
 
       document.getElementById("btn-group-back").addEventListener("click", () => {
         state.selectedGroupId = null;
@@ -5492,6 +6183,9 @@
 
     if (!state.groups.length) {
       el.drawerBody.innerHTML = `
+        <div class="share-action-row">
+          <button type="button" class="share-btn" id="btn-groups-empty-import">${escapeHtml(t("share.importJsonBtn"))}</button>
+        </div>
         <div class="guide-card">
           <div class="guide-icon">🗺️</div>
           <h4>${escapeHtml(t("groups.emptyGroups"))}</h4>
@@ -5500,6 +6194,8 @@
         </div>
       `;
       document.getElementById("btn-groups-create-empty").addEventListener("click", () => openGroupFormModal(null));
+      const impEmpty = document.getElementById("btn-groups-empty-import");
+      if (impEmpty) impEmpty.addEventListener("click", triggerTripJsonImport);
       return;
     }
 
@@ -5540,10 +6236,16 @@
       <div class="group-drawer-cta">
         <button type="button" class="primary-btn" id="btn-groups-create" style="width:100%">${escapeHtml(t("groups.createBtn"))}</button>
       </div>
+      <div class="share-action-row">
+        <button type="button" class="share-btn" id="btn-groups-export-all">${escapeHtml(t("share.exportAllBtn"))}</button>
+        <button type="button" class="share-btn" id="btn-groups-import-json">${escapeHtml(t("share.importJsonBtn"))}</button>
+      </div>
       ${listHtml}
     `;
 
     document.getElementById("btn-groups-create").addEventListener("click", () => openGroupFormModal(null));
+    document.getElementById("btn-groups-export-all").addEventListener("click", () => exportTripAsJson({ includeAllGroups: true }));
+    document.getElementById("btn-groups-import-json").addEventListener("click", triggerTripJsonImport);
     el.drawerBody.querySelectorAll(".group-card").forEach((card) => {
       card.addEventListener("click", () => {
         state.selectedGroupId = card.dataset.gid;
@@ -8839,7 +9541,9 @@
       renderGroupModeBar();
       renderGroupsDrawer();
       if (isMobileViewport()) setMobileSheetState("peek");
-      el.mapHintText.textContent = state.user ? t("groups.modeHint") : t("groups.modeHintSignIn");
+      el.mapHintText.textContent = state.sharedTrip
+        ? t("share.sharedModeBarTag", { name: state.sharedTrip.name })
+        : (state.user ? t("groups.modeHint") : t("groups.modeHintSignIn"));
       focusGroupModeCamera(state.activeGroupMapFilterId, 340);
       updateBreadcrumb();
       scheduleRender();
@@ -9802,6 +10506,14 @@
       }
     });
 
+    if (el.tripImportInput) {
+      el.tripImportInput.addEventListener("change", () => {
+        const f = el.tripImportInput.files && el.tripImportInput.files[0];
+        if (f) handleTripJsonFile(f);
+      });
+    }
+    window.addEventListener("hashchange", checkSharedTripFromHash);
+
     // Responsive Resize
     let resizeTimer = null;
     window.addEventListener("resize", () => {
@@ -9871,6 +10583,7 @@
       compileAllPrefectures();
       renderFrame();
       bindEvents();
+      checkSharedTripFromHash();
 
       // Re-render Canvas cleanly once offline webfonts finish loading
       if (document.fonts) {
@@ -9897,6 +10610,9 @@
           airportCount: state.compiledAirports.length,
         }),
         selectAirport,
+        encodeSharePayload,
+        openSharedTrip,
+        exitSharedTrip,
         setAppMode,
         selectRailLine,
         selectRailStation,
