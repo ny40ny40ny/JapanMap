@@ -111,6 +111,7 @@
     rawRailMeta: null,
     rawRailLines: [],
     rawRailStations: [],
+    railTrainTypes: {},
     railCompiledLines: [],
     railCompiledById: new Map(),
     railCompiledStations: [],
@@ -7197,13 +7198,15 @@
     }
     railLoadPromise = (async () => {
       try {
-        const [linesPayload, stationsArr] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1797925966").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1797925966").then((r) => r.json()),
+        const [linesPayload, stationsArr, trainTypesMap] = await Promise.all([
+          fetch("./data/rail_lines.json?v=1797926408").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1797926408").then((r) => r.json()),
+          fetch("./data/rail_train_types.json?v=1797926408").then((r) => r.json()).catch(() => ({})),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
         state.rawRailStations = Array.isArray(stationsArr) ? stationsArr : [];
+        state.railTrainTypes = (trainTypesMap && typeof trainTypesMap === "object") ? trainTypesMap : {};
         compileAllRailways();
         buildRailGraph();
         state.railLoaded = true;
@@ -9269,6 +9272,30 @@
     });
   }
 
+  function renderLineTrainTypesHtml(lineId) {
+    const list = state.railTrainTypes && state.railTrainTypes[String(lineId)];
+    if (!Array.isArray(list) || !list.length) return "";
+    const lang = i18n() ? i18n().getLang() : "zh-TW";
+    let hasPaid = false;
+    const pills = list.map((item) => {
+      const [ja, zh, en, tier, paid] = item;
+      const label = lang === "en" ? (en || ja) : (lang === "ja" ? ja : (zh || ja));
+      if (paid) hasPaid = true;
+      const cls = `tier-${tier || "local"}`;
+      const paidHtml = paid ? `<span class="train-paid-badge">🎟️ ${escapeHtml(t("rail.servicesPaidTag"))}</span>` : "";
+      return `<span class="train-type-pill ${escapeHtml(cls)}">${escapeHtml(label)}${paidHtml}</span>`;
+    }).join("");
+    return `
+      <div class="rail-services-card" id="rail-services-card">
+        <div class="rail-services-head">
+          <span>${escapeHtml(t("rail.servicesHeading", { n: list.length }))}</span>
+        </div>
+        <div class="rail-services-pills">${pills}</div>
+        ${hasPaid ? `<div class="rail-services-legend">${escapeHtml(t("rail.servicesPaidLegend"))}</div>` : ""}
+      </div>
+    `;
+  }
+
   function renderRailwayDrawer() {
     el.districtStrip.classList.add("hidden");
     el.drawerBody.scrollTop = 0;
@@ -9418,6 +9445,7 @@
           <button type="button" class="small-action-btn" id="btn-rail-back-all">← ${escapeHtml(t("rail.backOverview"))}</button>
           <button type="button" class="group-icon-btn" id="btn-rail-focus">⌖ ${escapeHtml(t("rail.focusLine"))}</button>
         </div>
+        ${renderLineTrainTypesHtml(l.id)}
         <div class="rail-tab-row">
           <button type="button" class="rail-tab-btn${state.railDrawerTab === "stations" ? " active" : ""}" data-rail-tab="stations">${escapeHtml(t("rail.tabStations", { n: l.stns.length }))}</button>
           <button type="button" class="rail-tab-btn${state.railDrawerTab === "nearby" ? " active" : ""}" data-rail-tab="nearby">${escapeHtml(t("rail.tabNearby", { n: nearbyAtts.length }))}</button>
@@ -10767,9 +10795,9 @@
     try {
       const [prefGeo, prefs, attractions, airports, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1797925966").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1797925966").then((r) => r.json()),
-        fetch("./data/airports.json?v=1797925966").then((r) => r.json()).catch(() => []),
+        fetch("./data/prefectures.json?v=1797926408").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1797926408").then((r) => r.json()),
+        fetch("./data/airports.json?v=1797926408").then((r) => r.json()).catch(() => []),
         Promise.resolve(loadWebStore()),
       ]);
 

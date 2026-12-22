@@ -3176,6 +3176,70 @@ button, input, textarea, select {
   from { opacity: 0; transform: translate(-50%, 8px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+
+/* Railway Line Operating Train Services / Types Card */
+.rail-services-card {
+  margin-bottom: 12px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: #fff;
+  border: 1px solid rgba(27, 45, 66, 0.1);
+  box-shadow: 0 2px 8px rgba(24, 42, 66, 0.04);
+}
+.rail-services-head {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rail-services-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.train-type-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.train-type-pill.tier-shink { background: linear-gradient(135deg, #b91c1c, #dc2626); }
+.train-type-pill.tier-ltd { background: #c84b31; }
+.train-type-pill.tier-exp { background: #1d4ed8; }
+.train-type-pill.tier-rapid { background: #d97706; }
+.train-type-pill.tier-semi { background: #15803d; }
+.train-type-pill.tier-sight { background: linear-gradient(135deg, #7e22ce, #9333ea); }
+.train-type-pill.tier-local {
+  background: #eef2f6;
+  color: #334155;
+  border: 1px solid rgba(51, 65, 85, 0.18);
+  box-shadow: none;
+}
+.train-paid-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.24);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.rail-services-legend {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
 .mode-tab-short {
   display: none;
 }
