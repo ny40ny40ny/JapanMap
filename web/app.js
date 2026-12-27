@@ -847,6 +847,8 @@
     }
     if (state.selectedPrefCode) {
       rebuildActivePins(state.selectedPrefCode);
+    } else if (state.selectedPrefCodes.size > 0) {
+      rebuildActivePins(Array.from(state.selectedPrefCodes));
     }
     compileAllAirports();
   }
@@ -888,6 +890,12 @@
     if (a.prefCode === "47" && k < 2.2 && state.mode !== "prefecture") return false;
     if (state.appMode === "attractions" && state.mode === "prefecture" && state.selectedPrefCode) {
       if (a.prefCode === state.selectedPrefCode) return true;
+      if (a.tier === "hub") return true;
+      if (a.tier === "intl") return k >= 2.2;
+      return k >= 3.8;
+    }
+    if (state.appMode === "attractions" && state.selectedPrefCodes.size > 0) {
+      if (state.selectedPrefCodes.has(a.prefCode)) return true;
       if (a.tier === "hub") return true;
       if (a.tier === "intl") return k >= 2.2;
       return k >= 3.8;
@@ -1430,43 +1438,49 @@
     return primary.length > 14 ? primary.slice(0, 13) + "…" : primary;
   }
 
-  function rebuildActivePins(prefCode) {
-    const atts = getAttractionsByPref(prefCode);
+  function rebuildActivePins(prefCodeOrList) {
+    const codes = Array.isArray(prefCodeOrList)
+      ? prefCodeOrList
+      : (prefCodeOrList ? [prefCodeOrList] : []);
     const pins = [];
-    for (let i = 0; i < atts.length; i++) {
-      const a = atts[i];
-      let cx, cy, exactGps = false;
-      if (typeof a.lon === "number" && typeof a.lat === "number") {
-        const pt = project(a.lon, a.lat);
-        cx = pt[0];
-        cy = pt[1];
-        exactGps = true;
-      } else {
-        const m = state.muniItemByCode.get(a.municipalityCode);
-        if (!m) continue;
-        cx = m.centroid[0];
-        cy = m.centroid[1];
+    for (let ci = 0; ci < codes.length; ci++) {
+      const pCode = codes[ci];
+      const atts = getAttractionsByPref(pCode);
+      for (let i = 0; i < atts.length; i++) {
+        const a = atts[i];
+        let cx, cy, exactGps = false;
+        if (typeof a.lon === "number" && typeof a.lat === "number") {
+          const pt = project(a.lon, a.lat);
+          cx = pt[0];
+          cy = pt[1];
+          exactGps = true;
+        } else {
+          const m = state.muniItemByCode.get(a.municipalityCode);
+          if (!m) continue;
+          cx = m.centroid[0];
+          cy = m.centroid[1];
+        }
+        const fullName = attrName(a);
+        pins.push({
+          id: a.id,
+          att: a,
+          muniCode: a.municipalityCode,
+          name: fullName,
+          shortLabel: shortenAttractionLabel(fullName),
+          category: attrCategory(a.category),
+          muniName: attrMuni(a),
+          cx,
+          cy,
+          exactGps,
+        });
       }
-      const fullName = attrName(a);
-      pins.push({
-        id: a.id,
-        att: a,
-        muniCode: a.municipalityCode,
-        name: fullName,
-        shortLabel: shortenAttractionLabel(fullName),
-        category: attrCategory(a.category),
-        muniName: attrMuni(a),
-        cx,
-        cy,
-        exactGps,
-      });
+      if (state.muniItemsByPref.has(pCode)) {
+        rebuildMuniBatch(pCode);
+      }
     }
     state.activePins = pins;
     state.activePinsVer++;
     state.pinClusterCache = null;
-    if (state.muniItemsByPref.has(prefCode)) {
-      rebuildMuniBatch(prefCode);
-    }
   }
 
   /* -------------------- Helpers (O(1) Indexed Caches) -------------------- */
@@ -1763,6 +1777,7 @@
     }
 
     const isPrefMode = state.mode === "prefecture" && state.selectedPrefCode;
+    const isMultiPrefMode = !isPrefMode && state.selectedPrefCodes.size > 0;
     const hasLasso = Boolean(state.lassoPath2d);
     const hover = state.hoverTarget;
     const viewMinX = -tx / k;
@@ -1776,22 +1791,23 @@
       const b = item.bbox;
       if (b[2] < viewMinX || b[0] > viewMaxX || b[3] < viewMinY || b[1] > viewMaxY) continue;
 
-      const isSelected = isPrefMode && item.code === state.selectedPrefCode;
+      const isSelected = (isPrefMode && item.code === state.selectedPrefCode)
+        || (isMultiPrefMode && state.selectedPrefCodes.has(item.code));
       const isHovered = hover && hover.type === "pref" && hover.code === item.code;
 
-      if (hasLasso && !isPrefMode) {
+      if (hasLasso && !isPrefMode && !isMultiPrefMode) {
         // Ultra-clean minimalist light ivory basemap whenever a custom Lasso region is active!
         ctx.fillStyle = isHovered ? "#efe9dc" : "#f5f2eb";
         ctx.fill(item.path2d);
         ctx.strokeStyle = "#d6d1c4";
         ctx.lineWidth = 0.85 / k;
         ctx.stroke(item.path2d);
-      } else if (isPrefMode) {
+      } else if (isPrefMode || isMultiPrefMode) {
         if (isSelected) {
           ctx.fillStyle = "#faf7f1";
           ctx.fill(item.path2d);
-          ctx.strokeStyle = "#24476e";
-          ctx.lineWidth = 1.6 / k;
+          ctx.strokeStyle = isMultiPrefMode ? "#c84b31" : "#24476e";
+          ctx.lineWidth = (isMultiPrefMode ? 2.0 : 1.6) / k;
           ctx.stroke(item.path2d);
         } else {
           ctx.fillStyle = isHovered ? "#dcd6c8" : "rgba(231, 227, 218, 0.72)";
@@ -1801,25 +1817,21 @@
           ctx.stroke(item.path2d);
         }
       } else {
-        const hasMultiPref = state.selectedPrefCodes.size > 0;
-        const isMultiSel = hasMultiPref && state.selectedPrefCodes.has(item.code);
-        const dimmed = hasMultiPref
-          ? !isMultiSel
-          : (state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion);
+        const dimmed = state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion;
         ctx.globalAlpha = dimmed ? 0.26 : 1;
         ctx.fillStyle = isHovered
           ? (REGION_HOVER_COLORS[item.meta.regionKey] || "#c9c2b5")
           : (REGION_COLORS[item.meta.regionKey] || "#d7d2c8");
         ctx.fill(item.path2d);
-        ctx.strokeStyle = (isHovered || isMultiSel) ? "#c84b31" : "rgba(255, 255, 255, 0.92)";
-        ctx.lineWidth = ((isHovered || isMultiSel) ? 2.1 : 1.0) / k;
+        ctx.strokeStyle = isHovered ? "#c84b31" : "rgba(255, 255, 255, 0.92)";
+        ctx.lineWidth = (isHovered ? 2.1 : 1.0) / k;
         ctx.stroke(item.path2d);
         ctx.globalAlpha = 1;
       }
     }
 
     // Re-stroke hovered prefecture on top in nationwide mode so its vermilion border is crisp
-    if (!isPrefMode && !hasLasso && hover && hover.type === "pref") {
+    if (!isPrefMode && !isMultiPrefMode && !hasLasso && hover && hover.type === "pref") {
       const hItem = state.prefItemByCode.get(hover.code);
       if (hItem) {
         ctx.strokeStyle = "#c84b31";
@@ -1828,46 +1840,60 @@
       }
     }
 
-    // 4. Draw zoomed-in prefecture's sub-administrative districts in just 2 batched Path2D calls!
-    if (isPrefMode) {
-      const batches = state.muniBatchesByPref.get(state.selectedPrefCode);
-      if (batches) {
-        ctx.lineWidth = 0.85 / k;
-        ctx.fillStyle = "#f6f2e9";
-        ctx.strokeStyle = "rgba(36, 71, 110, 0.34)";
-        ctx.fill(batches.plainBatch);
-        ctx.stroke(batches.plainBatch);
+    // 4. Draw zoomed-in prefecture(s) sub-administrative districts in batched Path2D calls!
+    if (isPrefMode || isMultiPrefMode) {
+      const activePrefList = isPrefMode ? [state.selectedPrefCode] : Array.from(state.selectedPrefCodes);
+      for (let pi = 0; pi < activePrefList.length; pi++) {
+        const pCode = activePrefList[pi];
+        const batches = state.muniBatchesByPref.get(pCode);
+        if (batches) {
+          ctx.lineWidth = 0.85 / k;
+          ctx.fillStyle = "#f6f2e9";
+          ctx.strokeStyle = "rgba(36, 71, 110, 0.34)";
+          ctx.fill(batches.plainBatch);
+          ctx.stroke(batches.plainBatch);
 
-        ctx.fillStyle = "#f7e4cf";
-        ctx.strokeStyle = "rgba(200, 75, 49, 0.52)";
-        ctx.fill(batches.attBatch);
-        ctx.stroke(batches.attBatch);
-      }
-
-      const hoverCode = hover && hover.type === "muni"
-        ? hover.code
-        : hover && hover.type === "pin"
-          ? hover.muniCode
-          : null;
-      if (hoverCode && !state.selectedMuniCodes.has(hoverCode)) {
-        const hMuni = state.muniItemByCode.get(hoverCode);
-        if (hMuni && hMuni.prefCode === state.selectedPrefCode) {
-          ctx.fillStyle = "#f2c8b8";
-          ctx.fill(hMuni.path2d);
-          ctx.strokeStyle = "#c84b31";
-          ctx.lineWidth = 1.8 / k;
-          ctx.stroke(hMuni.path2d);
+          ctx.fillStyle = "#f7e4cf";
+          ctx.strokeStyle = "rgba(200, 75, 49, 0.52)";
+          ctx.fill(batches.attBatch);
+          ctx.stroke(batches.attBatch);
+        }
+        if (isMultiPrefMode) {
+          const pItem = state.prefItemByCode.get(pCode);
+          if (pItem) {
+            ctx.strokeStyle = "#c84b31";
+            ctx.lineWidth = 2.0 / k;
+            ctx.stroke(pItem.path2d);
+          }
         }
       }
 
-      const selMunis = getActiveSelectedMuniItems();
-      for (let i = 0; i < selMunis.length; i++) {
-        const aMuni = selMunis[i];
-        ctx.fillStyle = "#e89c88";
-        ctx.fill(aMuni.path2d);
-        ctx.strokeStyle = "#c84b31";
-        ctx.lineWidth = 2.4 / k;
-        ctx.stroke(aMuni.path2d);
+      if (isPrefMode) {
+        const hoverCode = hover && hover.type === "muni"
+          ? hover.code
+          : hover && hover.type === "pin"
+            ? hover.muniCode
+            : null;
+        if (hoverCode && !state.selectedMuniCodes.has(hoverCode)) {
+          const hMuni = state.muniItemByCode.get(hoverCode);
+          if (hMuni && hMuni.prefCode === state.selectedPrefCode) {
+            ctx.fillStyle = "#f2c8b8";
+            ctx.fill(hMuni.path2d);
+            ctx.strokeStyle = "#c84b31";
+            ctx.lineWidth = 1.8 / k;
+            ctx.stroke(hMuni.path2d);
+          }
+        }
+
+        const selMunis = getActiveSelectedMuniItems();
+        for (let i = 0; i < selMunis.length; i++) {
+          const aMuni = selMunis[i];
+          ctx.fillStyle = "#e89c88";
+          ctx.fill(aMuni.path2d);
+          ctx.strokeStyle = "#c84b31";
+          ctx.lineWidth = 2.4 / k;
+          ctx.stroke(aMuni.path2d);
+        }
       }
 
       // 4b. District-Scoped Railway Overlay in Regions Mode (pre-filtered per district — zero 607-line scan!)
@@ -1914,7 +1940,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     if (!isPrefMode) {
-      // Prefecture labels (scaled with Small/Medium/Large preference)
+      // Prefecture labels (in multi-pref mode, keep subtle labels on unselected neighbors for easy Ctrl-clicking!)
       const fontSize = Math.min(13.5, Math.max(10, 11 * Math.pow(k, 0.25))) * getActiveFontScale();
       const mapFont = CANVAS_FONT_MAP[getActiveFontTheme()];
       ctx.font = `700 ${fontSize}px ${mapFont}`;
@@ -1925,25 +1951,30 @@
       for (let i = 0; i < state.prefItems.length; i++) {
         const item = state.prefItems[i];
         if (item.code === "47") continue;
+        if (isMultiPrefMode && state.selectedPrefCodes.has(item.code) && k >= 2.2) continue;
         const sx = item.labelPos[0] * k + tx;
         const sy = item.labelPos[1] * k + ty;
         if (sx < -40 || sx > stageWidth + 40 || sy < 50 || sy > stageHeight + 30) continue;
-        const hasMultiPref = state.selectedPrefCodes.size > 0;
-        const dimmed = hasMultiPref
+        const dimmed = isMultiPrefMode
           ? !state.selectedPrefCodes.has(item.code)
           : (state.activeRegion !== "all" && item.meta.regionKey !== state.activeRegion);
         const labelTxt = prefShortName(item.meta);
-        ctx.globalAlpha = hasLasso ? 0.36 : (dimmed ? 0.22 : 0.92);
+        ctx.globalAlpha = hasLasso ? 0.36 : (isMultiPrefMode ? (dimmed ? 0.55 : 0.9) : (dimmed ? 0.22 : 0.92));
         ctx.lineWidth = hasLasso ? 2.5 : 3;
         ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
         ctx.strokeText(labelTxt, sx, sy);
-        ctx.fillStyle = hasLasso ? "#4b6075" : "#1b2d42";
+        ctx.fillStyle = (hasLasso || (isMultiPrefMode && dimmed)) ? "#4b6075" : "#1b2d42";
         ctx.fillText(labelTxt, sx, sy);
       }
       ctx.globalAlpha = 1;
 
-      // Okinawa cartographic inset box (hidden when zoomed into a custom Lasso region)
-      if (!hasLasso || k < 2.2) {
+      // Draw crisp GPS attraction pins across ALL multi-selected prefectures!
+      if (isMultiPrefMode && state.showSpotsLayer) {
+        drawActivePins(k, tx, ty, hover, fast);
+      }
+
+      // Okinawa cartographic inset box (hidden when zoomed into a custom Lasso or zoomed multi-pref region)
+      if ((!hasLasso && !isMultiPrefMode) || k < 2.2) {
         drawOkinawaInset(hover && hover.type === "inset", hasLasso);
       }
     } else {
@@ -2041,17 +2072,34 @@
 
   function getDistrictClipTarget() {
     const prefCode = state.selectedPrefCode;
-    if (!prefCode) return null;
-    const selMunis = getActiveSelectedMuniItems();
+    const isMultiPref = !prefCode && state.selectedPrefCodes.size > 0;
+    if (!prefCode && !isMultiPref) return null;
+
+    const selMunis = prefCode ? getActiveSelectedMuniItems() : [];
+    const prefKey = prefCode ? prefCode : `multi:${Array.from(state.selectedPrefCodes).sort().join(",")}`;
     const muniKey = selMunis.length ? selMunis.map((m) => m.muniCode).sort().join(",") : "";
-    const key = `${prefCode}|${muniKey}|${state.railLoaded ? 1 : 0}`;
+    const key = `${prefKey}|${muniKey}|${state.railLoaded ? 1 : 0}`;
     if (state.districtClipCache && state.districtClipCache.key === key) {
       return state.districtClipCache.target;
     }
 
     let path2d = null;
     let bbox = null;
-    if (!selMunis.length) {
+    if (isMultiPref) {
+      const pItems = Array.from(state.selectedPrefCodes)
+        .map((c) => state.prefItemByCode.get(c))
+        .filter(Boolean);
+      if (!pItems.length) return null;
+      if (pItems.length === 1) {
+        path2d = pItems[0].path2d;
+        bbox = pItems[0].bbox;
+      } else {
+        const combinedPath = new Path2D();
+        for (let i = 0; i < pItems.length; i++) combinedPath.addPath(pItems[i].path2d);
+        path2d = combinedPath;
+        bbox = unionBboxes(pItems.map((p) => p.bbox));
+      }
+    } else if (!selMunis.length) {
       const pItem = state.prefItemByCode.get(prefCode);
       if (!pItem) return null;
       path2d = pItem.path2d;
@@ -3265,9 +3313,10 @@
     }
     const { k, tx, ty } = state.cam;
     const isPrefMode = state.mode === "prefecture" && state.selectedPrefCode;
+    const isMultiPrefMode = !isPrefMode && state.selectedPrefCodes.size > 0;
 
-    // 1. Okinawa Inset in nationwide mode
-    if (!isPrefMode) {
+    // 1. Okinawa Inset in nationwide / zoomed-out multi-pref mode
+    if (!isPrefMode && (!isMultiPrefMode || k < 2.2)) {
       const box = getInsetBox();
       if (
         sx >= box.x && sx <= box.x + box.w &&
@@ -3281,8 +3330,8 @@
     const apHit = hitTestAirports(sx, sy);
     if (apHit) return apHit;
 
-    // 2. Active GPS attraction pins (clustered screen-space — generous hit radius!)
-    if (isPrefMode && state.showSpotsLayer) {
+    // 2. Active GPS attraction pins (works in BOTH single-prefecture AND Ctrl multi-prefecture mode!)
+    if ((isPrefMode || isMultiPrefMode) && state.showSpotsLayer) {
       const hitR = isMobileViewport() ? 18 : 14;
       const clusters = buildVisiblePinClusters(k, tx, ty);
       for (let i = clusters.length - 1; i >= 0; i--) {
@@ -3303,7 +3352,7 @@
     // 2b. District-Scoped Stations (Spots layer — stays in Regions Mode!) & Rendered Text Labels
     let clipTargetCache = null;
     let inClipTarget = false;
-    if (isPrefMode && state.railLoaded && (state.showSpotsLayer || state.showRailsLayer)) {
+    if ((isPrefMode || isMultiPrefMode) && state.railLoaded && (state.showSpotsLayer || state.showRailsLayer)) {
       clipTargetCache = getDistrictClipTarget();
       inClipTarget = Boolean(
         clipTargetCache && pointInBbox(mx, my, clipTargetCache.bbox) && ctx.isPointInPath(clipTargetCache.path2d, mx, my)
@@ -3694,28 +3743,60 @@
     }
   }
 
-  /* -------------------- Nationwide Ctrl Multi-Select Prefectures -------------------- */
+  /* -------------------- Ctrl Multi-Select Prefectures (Works from Nationwide OR Single-Prefecture!) -------------------- */
   async function togglePrefMultiSelect(prefCode) {
     if (!state.prefByCode.has(prefCode)) return;
+
+    // If user was already inside a single prefecture and Ctrl+clicked another prefecture, keep the 1st prefecture selected too!
+    if (state.mode === "prefecture" && state.selectedPrefCode && state.selectedPrefCodes.size === 0) {
+      state.selectedPrefCodes.add(state.selectedPrefCode);
+    }
+
     if (state.selectedPrefCodes.has(prefCode)) {
       state.selectedPrefCodes.delete(prefCode);
     } else {
       state.selectedPrefCodes.add(prefCode);
-      await ensurePrefectureCommunityLoaded(prefCode);
     }
+
+    state.selectedPrefCode = null;
+    state.selectedMuniCode = null;
+    state.selectedMuniCodes.clear();
+    state.selectedRegionStationIdx = null;
+    state.selectedAirportIata = null;
+    state.districtClipCache = null;
+
     if (!state.selectedPrefCodes.size) {
-      closeDrawer();
-      updateBreadcrumb();
-      el.mapHintText.textContent = t("map.hintJapan");
-      scheduleRender();
+      returnToJapan();
       return;
     }
+
     state.mode = "japan";
+    el.app.classList.add("in-subview");
+    el.regionBar.classList.add("fade-out");
+    el.btnBackJapan.classList.remove("hidden");
+    el.btnToggleIslands.classList.add("hidden");
     el.btnFavorites.classList.remove("active");
     if (el.btnGroups) el.btnGroups.classList.remove("active");
+
+    // Silently warm up railways & lazy-load all selected prefectures' sub-districts + community spots in parallel!
+    if ((state.showSpotsLayer || state.showRailsLayer) && !state.railLoaded && !state.railLoading) {
+      ensureRailwayDataLoaded({ silent: true }).then(() => {
+        if (state.appMode === "attractions" && state.selectedPrefCodes.size > 0) scheduleRender();
+      });
+    }
+    const codes = Array.from(state.selectedPrefCodes);
+    await Promise.all(
+      codes.flatMap((c) => [ensurePrefectureMunisLoaded(c), ensurePrefectureCommunityLoaded(c)])
+    );
+    if (!state.selectedPrefCodes.size) return;
+
+    rebuildActivePins(Array.from(state.selectedPrefCodes));
     openDrawer();
     updateBreadcrumb();
     renderMultiPrefDrawer();
+    if (state.selectedPrefCodes.size >= 2) {
+      focusMultiSelectedPrefs(340);
+    }
     el.mapHintText.textContent = `${t("drawer.multiPrefsTitle", { n: state.selectedPrefCodes.size })} · ${t("map.multiCtrlTip")}`;
     scheduleRender();
   }
@@ -3770,13 +3851,7 @@
     `;
 
     document.getElementById("btn-mp-focus").addEventListener("click", () => focusMultiSelectedPrefs(360));
-    document.getElementById("btn-mp-clear").addEventListener("click", () => {
-      state.selectedPrefCodes.clear();
-      closeDrawer();
-      updateBreadcrumb();
-      el.mapHintText.textContent = t("map.hintJapan");
-      scheduleRender();
-    });
+    document.getElementById("btn-mp-clear").addEventListener("click", () => returnToJapan());
     el.drawerBody.querySelectorAll("[data-mp-enter]").forEach((sp) => {
       sp.addEventListener("click", () => selectPrefecture(sp.dataset.mpEnter));
     });
@@ -4282,7 +4357,7 @@
       return;
     }
     if (hit.type === "inset" || hit.type === "pref") {
-      if (isMulti && state.mode !== "prefecture") {
+      if (isMulti) {
         togglePrefMultiSelect(hit.code);
       } else {
         selectPrefecture(hit.code);
@@ -4298,10 +4373,10 @@
         updateBatchBar();
         scheduleRender();
       } else if (items.length === 1) {
-        selectMunicipality(items[0].muniCode, { panToMuni: false });
+        if (state.mode === "prefecture") selectMunicipality(items[0].muniCode, { panToMuni: false });
         openAttractionDetail(items[0].id);
       } else {
-        selectMunicipality(items[0].muniCode, { panToMuni: false });
+        if (state.mode === "prefecture") selectMunicipality(items[0].muniCode, { panToMuni: false });
         zoomAroundPoint(2.2, hit.cluster.sx, hit.cluster.sy, true);
       }
     } else if (hit.type === "muni") {
@@ -9727,6 +9802,13 @@
         renderPrefectureDrawer();
         openDrawer();
         focusPrefectureCamera(state.selectedPrefCode, 300);
+      } else if (state.selectedPrefCodes.size > 0) {
+        el.app.classList.add("in-subview");
+        el.regionBar.classList.add("fade-out");
+        el.btnBackJapan.classList.remove("hidden");
+        renderMultiPrefDrawer();
+        openDrawer();
+        focusMultiSelectedPrefs(300);
       } else {
         state.mode = "japan";
         el.regionBar.classList.remove("fade-out");
@@ -10666,11 +10748,7 @@
           updateRailHintText();
           scheduleRender();
         } else if (state.selectedPrefCodes.size > 0) {
-          state.selectedPrefCodes.clear();
-          closeDrawer();
-          updateBreadcrumb();
-          el.mapHintText.textContent = t("map.hintJapan");
-          scheduleRender();
+          returnToJapan();
         } else if (state.mode !== "japan") {
           returnToJapan();
         }
@@ -10701,6 +10779,8 @@
           else renderFrame();
         } else if (state.mode === "prefecture" && state.selectedPrefCode) {
           focusPrefectureCamera(state.selectedPrefCode, 0);
+        } else if (state.selectedPrefCodes.size > 0) {
+          focusMultiSelectedPrefs(0);
         } else {
           state.cam = { k: 1, tx: 0, ty: 0 };
           renderFrame();
@@ -10768,6 +10848,7 @@
           appMode: state.appMode,
           mode: state.mode,
           pref: state.selectedPrefCode,
+          multiPrefs: Array.from(state.selectedPrefCodes),
           muni: state.selectedMuniCode,
           railLoaded: state.railLoaded,
           railLines: state.railCompiledLines.length,
@@ -10793,6 +10874,7 @@
         openRailRoutePlanner,
         clearRailRoute,
         selectPrefecture,
+        togglePrefMultiSelect,
         selectMunicipality,
         returnToJapan,
         renderFrame,
