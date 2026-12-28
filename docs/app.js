@@ -7274,9 +7274,9 @@
     railLoadPromise = (async () => {
       try {
         const [linesPayload, stationsArr, trainTypesMap] = await Promise.all([
-          fetch("./data/rail_lines.json?v=1798359755").then((r) => r.json()),
-          fetch("./data/rail_stations.json?v=1798359755").then((r) => r.json()),
-          fetch("./data/rail_train_types.json?v=1798359755").then((r) => r.json()).catch(() => ({})),
+          fetch("./data/rail_lines.json?v=1798438532").then((r) => r.json()),
+          fetch("./data/rail_stations.json?v=1798438532").then((r) => r.json()),
+          fetch("./data/rail_train_types.json?v=1798438532").then((r) => r.json()).catch(() => ({})),
         ]);
         state.rawRailMeta = linesPayload.meta || null;
         state.rawRailLines = Array.isArray(linesPayload.lines) ? linesPayload.lines : [];
@@ -10875,9 +10875,9 @@
     try {
       const [prefGeo, prefs, attractions, airports, userStore] = await Promise.all([
         fetch("./data/prefectures_light.geojson").then((r) => r.json()),
-        fetch("./data/prefectures.json?v=1798359755").then((r) => r.json()),
-        fetch("./data/attractions.json?v=1798359755").then((r) => r.json()),
-        fetch("./data/airports.json?v=1798359755").then((r) => r.json()).catch(() => []),
+        fetch("./data/prefectures.json?v=1798438532").then((r) => r.json()),
+        fetch("./data/attractions.json?v=1798438532").then((r) => r.json()),
+        fetch("./data/airports.json?v=1798438532").then((r) => r.json()).catch(() => []),
         Promise.resolve(loadWebStore()),
       ]);
 

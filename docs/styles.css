@@ -4808,6 +4808,7 @@ button, input, textarea, select {
 /* Station Hero Photo & Wikipedia Introduction Card */
 .stn-wiki-card {
   margin: 2px 0 12px;
+  flex-shrink: 0;
   border-radius: 14px;
   overflow: hidden;
   background: #fff;
