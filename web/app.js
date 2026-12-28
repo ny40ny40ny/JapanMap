@@ -534,9 +534,7 @@
   async function switchLanguage(lang) {
     const mod = i18n();
     if (!mod) return;
-    await mod.setLang(lang);
-    syncLangControlsUI();
-    refreshAllDynamicUI();
+    await mod.setLang(lang); // the onChange listener registered in init() refreshes the UI
   }
 
   function refreshAllDynamicUI() {
@@ -550,6 +548,10 @@
     if (state.selectedAirportIata && !el.drawer.classList.contains("closed")) {
       const a = state.airportByIata.get(state.selectedAirportIata);
       if (a) renderAirportDetailInDrawer(a);
+    } else if (state.mode === "lasso" && state.lassoResults) {
+      computeLassoResults(); // spot labels are stored per language
+      updateLassoBannerText();
+      renderLassoDrawer();
     } else if (state.appMode === "railway" && state.mode !== "favorites" && state.mode !== "groups") {
       if (!el.drawer.classList.contains("closed")) {
         renderRailwayDrawer();
@@ -557,19 +559,16 @@
       updateRailHintText();
     } else if (state.mode === "prefecture" && state.selectedPrefCode) {
       rebuildActivePins(state.selectedPrefCode);
-      renderPrefectureDrawer();
-      const pref = state.prefByCode.get(state.selectedPrefCode);
+      if (state.selectedRegionStationIdx != null) {
+        renderStationDetailInDrawer(state.selectedRegionStationIdx, { mode: "region" });
+      } else {
+        renderPrefectureDrawer();
+      }
       if (el.btnToggleIslands) {
         const sp = el.btnToggleIslands.querySelector("span");
         if (sp) sp.textContent = state.includeIslands ? t("map.mainlandOnly") : t("map.includeIslands");
       }
-      if (state.selectedMuniCode) {
-        const m = state.muniItemByCode.get(state.selectedMuniCode);
-        const mName = m ? formatMuniName(m.props, state.selectedMuniCode) : state.selectedMuniCode;
-        el.mapHintText.textContent = t("map.hintMuni", { name: mName });
-      } else if (pref) {
-        el.mapHintText.textContent = t("map.hintPref", { name: prefName(pref) });
-      }
+      updateAttractionHintText();
     } else if (state.appMode === "groups") {
       renderGroupModeBar();
       if (!el.drawer.classList.contains("closed")) renderGroupsDrawer();
@@ -581,7 +580,11 @@
     } else if (state.mode === "groups") {
       renderGroupsDrawer();
     } else {
-      el.mapHintText.textContent = t("map.hintJapan");
+      if (state.selectedPrefCodes.size > 0) {
+        rebuildActivePins(Array.from(state.selectedPrefCodes));
+        if (!el.drawer.classList.contains("closed")) renderMultiPrefDrawer();
+      }
+      updateAttractionHintText();
     }
 
     if (state.activeDetailId && !el.detailBackdrop.classList.contains("hidden")) {
@@ -1356,7 +1359,7 @@
     if (topAtts.length) bindCardEvents(el.drawerBody);
 
     // Lazy-load rail network silently if not yet loaded, then populate nearest stations!
-    if (!state.railLoaded && !state.railLoading) {
+    if (!state.railLoaded) {
       ensureRailwayDataLoaded({ silent: true }).then(() => {
         if (state.selectedAirportIata !== a.iata) return;
         const listEl = document.getElementById("airport-access-list");
@@ -1380,7 +1383,7 @@
       const heroBtn = document.getElementById("btn-stn-wiki-hero");
       if (heroBtn && info && (info.origImg || info.thumb)) {
         heroBtn.addEventListener("click", () => {
-          openLightbox([info.origImg || info.thumb], 0, `${airportName(a)} (${a.iata})`);
+          openLightbox([info.origImg || info.thumb], `${airportName(a)} (${a.iata})`, 0);
         });
       }
     });
@@ -1426,7 +1429,10 @@
     }
     let rawFc = state.rawMuniGeoByPref.get(prefCode);
     if (!rawFc) {
-      rawFc = await fetch(`/data/muni/${prefCode}.geojson`).then((r) => r.json());
+      rawFc = await fetch(`/data/muni/${prefCode}.geojson`).then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      });
       state.rawMuniGeoByPref.set(prefCode, rawFc);
     }
     return compileMunicipalitiesForPref(prefCode, rawFc);
@@ -1556,6 +1562,19 @@
     }
   }
 
+  /* Loads community spots in the background, then adds them to whichever prefecture view is still open. */
+  function loadCommunityInBackground(codes) {
+    const pending = codes.filter((c) => !state.loadedCommunityPrefs.has(c));
+    if (!pending.length) return;
+    Promise.all(pending.map((c) => ensurePrefectureCommunityLoaded(c))).then(() => {
+      const current = state.selectedPrefCode ? [state.selectedPrefCode] : Array.from(state.selectedPrefCodes);
+      if (!pending.some((c) => current.includes(c) && (state.communityByPref.get(c) || []).length)) return;
+      rebuildActivePins(current);
+      refreshPrefectureCards();
+      scheduleRender();
+    });
+  }
+
   async function loadMyCommunityAttractions() {
     if (!window.FirebaseClient || !window.FirebaseClient.getUser()) {
       state.myCommunityAtts = [];
@@ -1567,10 +1586,7 @@
       invalidateAttractionCache();
       if (state.mode === "prefecture" && state.selectedPrefCode) {
         rebuildActivePins(state.selectedPrefCode);
-        if (!el.drawer.classList.contains("closed")) {
-          renderDistrictChips();
-          renderDrawerCards();
-        }
+        refreshPrefectureCards();
         scheduleRender();
       }
     } catch (err) {
@@ -1680,13 +1696,21 @@
     }
   }
 
+  /* Updates the heart on visible cards in place, so the list keeps its scroll position. */
+  function syncFavHearts() {
+    el.drawerBody.querySelectorAll(".card-fav-btn").forEach((btn) => {
+      const isFav = state.favorites.has(btn.dataset.favAid);
+      btn.classList.toggle("active", isFav);
+      btn.title = isFav ? t("drawer.favRemoveTitle") : t("drawer.favAddTitle");
+    });
+  }
+
   function toggleFavorite(aid) {
     if (state.favorites.has(aid)) state.favorites.delete(aid);
     else state.favorites.add(aid);
     syncFavorites();
     if (state.mode === "favorites") renderFavoritesDrawer();
-    else if (state.mode === "groups") renderGroupsDrawer();
-    else if (state.mode === "prefecture") renderDrawerCards();
+    else syncFavHearts();
     if (state.activeDetailId === aid) updateDetailFavButton(aid);
   }
 
@@ -2883,6 +2907,16 @@
     return state.lassoResults;
   }
 
+  function updateLassoBannerText() {
+    const res = state.lassoResults;
+    if (!res || !el.lassoBannerText) return;
+    el.lassoBannerText.textContent = t("lasso.activeSummary", {
+      spots: res.spots.length,
+      lines: res.lines.length,
+      stns: res.stations.length,
+    });
+  }
+
   async function finalizeLassoSelection() {
     state.lassoDrawing = false;
     state.lassoMode = false;
@@ -2902,7 +2936,7 @@
         prefTasks.push(ensurePrefectureCommunityLoaded(p.code));
       }
     }
-    if (!state.railLoaded && !state.railLoading) {
+    if (!state.railLoaded) {
       prefTasks.push(ensureRailwayDataLoaded({ silent: true }));
     }
     if (prefTasks.length) {
@@ -2914,13 +2948,7 @@
     if (!res) return;
     state.lassoTab = res.spots.length ? "spots" : (res.lines.length ? "lines" : "stations");
     if (el.lassoBanner) el.lassoBanner.classList.remove("hidden");
-    if (el.lassoBannerText) {
-      el.lassoBannerText.textContent = t("lasso.activeSummary", {
-        spots: res.spots.length,
-        lines: res.lines.length,
-        stns: res.stations.length,
-      });
-    }
+    updateLassoBannerText();
     if (el.btnLassoRedraw) el.btnLassoRedraw.classList.remove("hidden");
     if (el.btnLassoDraw) el.btnLassoDraw.classList.add("active");
 
@@ -3616,6 +3644,9 @@
     const pref = state.prefByCode.get(prefCode);
     if (!pref) return;
 
+    // Prefecture view only exists in Regions Mode (search & "show on map" can be used from Groups Mode)
+    if (state.appMode !== "attractions") await setAppMode("attractions");
+
     state.mode = "prefecture";
     state.selectedPrefCode = prefCode;
     state.selectedPrefCodes.clear();
@@ -3648,11 +3679,18 @@
         if (state.appMode === "attractions" && state.mode === "prefecture") scheduleRender();
       });
     }
-    await Promise.all([
-      ensurePrefectureMunisLoaded(prefCode),
-      ensurePrefectureCommunityLoaded(prefCode),
-    ]);
-    if (state.selectedPrefCode !== prefCode) return;
+    loadCommunityInBackground([prefCode]);
+    try {
+      await ensurePrefectureMunisLoaded(prefCode);
+    } catch (err) {
+      console.error("Failed to load districts for pref", prefCode, err);
+      if (state.appMode === "attractions" && state.mode === "prefecture" && state.selectedPrefCode === prefCode) {
+        returnToJapan();
+        showShareToast(t("map.loadFailed"));
+      }
+      return;
+    }
+    if (state.selectedPrefCode !== prefCode || state.mode !== "prefecture" || state.appMode !== "attractions") return;
 
     rebuildActivePins(prefCode);
     openDrawer();
@@ -3666,6 +3704,22 @@
       el.mapHintText.textContent = t("map.hintPref", { name: prefName(pref) });
     }
     scheduleRender();
+  }
+
+  function updateAttractionHintText() {
+    const selMunis = getActiveSelectedMuniItems();
+    const pref = state.prefByCode.get(state.selectedPrefCode);
+    if (selMunis.length > 1) {
+      el.mapHintText.textContent = `${t("drawer.multiMunisTitle", { n: selMunis.length })} · ${t("map.multiCtrlTip")}`;
+    } else if (selMunis.length === 1) {
+      el.mapHintText.textContent = t("map.hintMuni", { name: formatMuniName(selMunis[0].props, selMunis[0].muniCode) });
+    } else if (pref) {
+      el.mapHintText.textContent = t("map.hintPref", { name: prefName(pref) });
+    } else if (state.selectedPrefCodes.size > 0) {
+      el.mapHintText.textContent = `${t("drawer.multiPrefsTitle", { n: state.selectedPrefCodes.size })} · ${t("map.multiCtrlTip")}`;
+    } else {
+      el.mapHintText.textContent = t("map.hintJapan");
+    }
   }
 
   function focusPrefectureCamera(prefCode, duration = 360) {
@@ -3728,19 +3782,9 @@
 
     openDrawer();
     updateBreadcrumb();
-    renderDistrictChips();
-    renderDrawerCards();
+    renderPrefectureDrawer(); // also restores the header after an airport / station panel
     scheduleRender();
-
-    if (selMunis.length > 1) {
-      el.mapHintText.textContent = `${t("drawer.multiMunisTitle", { n: selMunis.length })} · ${t("map.multiCtrlTip")}`;
-    } else if (selMunis.length === 1) {
-      const mName = formatMuniName(selMunis[0].props, selMunis[0].muniCode);
-      el.mapHintText.textContent = t("map.hintMuni", { name: mName });
-    } else {
-      const pref = state.prefByCode.get(state.selectedPrefCode);
-      el.mapHintText.textContent = pref ? t("map.hintPref", { name: prefName(pref) }) : "";
-    }
+    updateAttractionHintText();
   }
 
   /* -------------------- Ctrl Multi-Select Prefectures (Works from Nationwide OR Single-Prefecture!) -------------------- */
@@ -3785,10 +3829,18 @@
       });
     }
     const codes = Array.from(state.selectedPrefCodes);
-    await Promise.all(
-      codes.flatMap((c) => [ensurePrefectureMunisLoaded(c), ensurePrefectureCommunityLoaded(c)])
-    );
-    if (!state.selectedPrefCodes.size) return;
+    loadCommunityInBackground(codes);
+    try {
+      await Promise.all(codes.map((c) => ensurePrefectureMunisLoaded(c)));
+    } catch (err) {
+      console.error("Failed to load districts for prefs", codes, err);
+      if (state.appMode === "attractions" && state.selectedPrefCodes.size > 0) {
+        returnToJapan();
+        showShareToast(t("map.loadFailed"));
+      }
+      return;
+    }
+    if (!state.selectedPrefCodes.size || state.mode !== "japan" || state.appMode !== "attractions") return;
 
     rebuildActivePins(Array.from(state.selectedPrefCodes));
     openDrawer();
@@ -3797,7 +3849,7 @@
     if (state.selectedPrefCodes.size >= 2) {
       focusMultiSelectedPrefs(340);
     }
-    el.mapHintText.textContent = `${t("drawer.multiPrefsTitle", { n: state.selectedPrefCodes.size })} · ${t("map.multiCtrlTip")}`;
+    updateAttractionHintText();
     scheduleRender();
   }
 
@@ -4497,12 +4549,14 @@
         if (state.selectedPrefCode) {
           state.selectedMuniCode = null;
           state.selectedMuniCodes.clear();
+          state.selectedRegionStationIdx = null;
+          state.selectedAirportIata = null;
           state.districtClipCache = null;
           state.showAllInPref = true;
           focusPrefectureCamera(state.selectedPrefCode);
           updateBreadcrumb();
-          renderDistrictChips();
-          renderDrawerCards();
+          renderPrefectureDrawer();
+          updateAttractionHintText();
           scheduleRender();
         }
       })
@@ -4708,6 +4762,49 @@
       `;
       bindCardEvents(el.drawerBody);
     }
+  }
+
+  /* Re-renders the open prefecture list after background data changes, without covering an airport / station
+     panel or a different mode, and without losing the scroll position. */
+  function refreshPrefectureCards() {
+    if (state.appMode !== "attractions" || el.drawer.classList.contains("closed")) return;
+    if (state.selectedAirportIata || state.selectedRegionStationIdx != null) return;
+    const isPref = state.mode === "prefecture" && state.selectedPrefCode;
+    if (!isPref && !(state.mode === "japan" && state.selectedPrefCodes.size > 0)) return;
+    const bodyTop = el.drawerBody.scrollTop;
+    const wrapTop = el.drawerScrollWrap ? el.drawerScrollWrap.scrollTop : 0;
+    if (isPref) {
+      renderDistrictChips();
+      renderDrawerCards();
+    } else {
+      renderMultiPrefDrawer();
+    }
+    el.drawerBody.scrollTop = bodyTop;
+    if (el.drawerScrollWrap) el.drawerScrollWrap.scrollTop = wrapTop;
+  }
+
+  /* Leaves the Favorites panel and restores whatever the current mode was showing underneath it. */
+  function leaveFavoritesPanel() {
+    el.btnFavorites.classList.remove("active");
+    if (state.appMode === "railway") {
+      state.mode = "japan";
+      el.app.classList.remove("in-subview");
+      renderRailwayDrawer();
+      updateRailHintText();
+    } else if (state.appMode === "groups") {
+      renderGroupsDrawer();
+    } else if (state.selectedPrefCode) {
+      state.mode = "prefecture";
+      renderPrefectureDrawer();
+    } else if (state.selectedPrefCodes.size > 0) {
+      state.mode = "japan";
+      renderMultiPrefDrawer();
+    } else {
+      returnToJapan();
+      return;
+    }
+    updateBreadcrumb();
+    scheduleRender();
   }
 
   function renderFavoritesDrawer() {
@@ -6695,8 +6792,8 @@
         }
         if (state.appMode === "groups") renderGroupModeBar();
         if (state.mode === "groups" || state.appMode === "groups") renderGroupsDrawer();
-        else if (state.mode === "prefecture") renderDrawerCards();
         else if (state.mode === "favorites") renderFavoritesDrawer();
+        else refreshPrefectureCards();
         if (state.activeDetailId) updateDetailGroupButton(state.activeDetailId);
       });
 
@@ -6713,8 +6810,8 @@
           if (state.mode === "groups") renderGroupsDrawer();
           else if (state.appMode === "railway" && state.selectedRailStationIdx != null) renderRailwayDrawer();
           else if (state.appMode === "attractions" && state.selectedRegionStationIdx != null) renderStationDetailInDrawer(state.selectedRegionStationIdx, { mode: "region" });
-          else if (state.mode === "prefecture") renderDrawerCards();
           else if (state.mode === "favorites") renderFavoritesDrawer();
+          else refreshPrefectureCards();
         }
         if (state.activeDetailId && !el.detailBackdrop.classList.contains("hidden")) {
           updateDetailGroupButton(state.activeDetailId);
@@ -6736,8 +6833,9 @@
         }
         if (changed) {
           updateFavCount();
+          if (typeof saveWebStore === "function") saveWebStore();
           if (state.mode === "favorites") renderFavoritesDrawer();
-          else if (state.mode === "prefecture") renderDrawerCards();
+          else syncFavHearts();
           if (state.activeDetailId) updateDetailFavButton(state.activeDetailId);
         }
       });
@@ -8538,6 +8636,7 @@
     }
 
     state.selectedRailStationIdx = null;
+    state.selectedAirportIata = null;
     state.railDrawerTab = "stations";
     state.mode = "japan";
     el.btnFavorites.classList.remove("active");
@@ -8580,6 +8679,7 @@
     state.railRouteMode = false;
     if (el.btnRailRoute) el.btnRailRoute.classList.remove("active");
     state.selectedRailStationIdx = stnIdx;
+    state.selectedAirportIata = null;
     state.mode = "japan";
     el.btnFavorites.classList.remove("active");
     if (el.btnGroups) el.btnGroups.classList.remove("active");
@@ -9720,6 +9820,7 @@
     const mode = nextMode === "railway" ? "railway" : (nextMode === "groups" ? "groups" : "attractions");
     if (state.appMode === mode && (mode !== "railway" || state.railLoaded)) return;
     state.appMode = mode;
+    state.selectedAirportIata = null;
     state.hoverTarget = null;
     hideTooltip();
 
@@ -9795,14 +9896,19 @@
       scheduleRender();
     } else {
       if (el.btnGroups) el.btnGroups.classList.remove("active");
-      if (state.mode === "prefecture" && state.selectedPrefCode) {
+      if (state.selectedPrefCode) {
+        // Railway / Groups Mode reuse state.mode, so restore it for the prefecture that is still selected
+        const pref = state.prefByCode.get(state.selectedPrefCode);
+        state.mode = "prefecture";
         el.app.classList.add("in-subview");
         el.regionBar.classList.add("fade-out");
         el.btnBackJapan.classList.remove("hidden");
+        el.btnToggleIslands.classList.toggle("hidden", !(pref && Array.isArray(pref.excludeCodesInFit) && pref.excludeCodesInFit.length));
         renderPrefectureDrawer();
         openDrawer();
         focusPrefectureCamera(state.selectedPrefCode, 300);
       } else if (state.selectedPrefCodes.size > 0) {
+        state.mode = "japan";
         el.app.classList.add("in-subview");
         el.regionBar.classList.add("fade-out");
         el.btnBackJapan.classList.remove("hidden");
@@ -9814,14 +9920,25 @@
         el.regionBar.classList.remove("fade-out");
         closeDrawer();
         resetToJapanCamera(300);
-        el.mapHintText.textContent = t("map.hintJapan");
       }
+      updateAttractionHintText();
       updateBreadcrumb();
       scheduleRender();
     }
   }
 
   /* -------------------- Search -------------------- */
+  /* 0 = exact, 1 = starts with, 2 = contains — so 「京都」 lists 京都府 before 東京都 */
+  function searchRank(q, ...names) {
+    let best = 2;
+    for (const n of names) {
+      const s = String(n || "").toLowerCase();
+      if (s === q) return 0;
+      if (s.startsWith(q)) best = 1;
+    }
+    return best;
+  }
+
   function renderSearchDropdown(rawQuery) {
     const q = rawQuery.trim().toLowerCase();
     el.searchClear.classList.toggle("hidden", !q);
@@ -9846,7 +9963,7 @@
         .slice(0, 7);
       const stnHits = state.railCompiledStations
         .filter((s) => s.name.toLowerCase().includes(q))
-        .sort((a, b) => b.lines.length - a.lines.length)
+        .sort((a, b) => searchRank(q, a.name) - searchRank(q, b.name) || b.lines.length - a.lines.length)
         .slice(0, 8);
 
       if (!airportHits.length && !lineHits.length && !stnHits.length) {
@@ -9950,6 +10067,7 @@
           prefName(p).toLowerCase().includes(q) ||
           prefRegion(p).toLowerCase().includes(q)
       )
+      .sort((a, b) => searchRank(q, a.nameZh, a.nameJa, a.romaji, prefName(a)) - searchRank(q, b.nameZh, b.nameJa, b.romaji, prefName(b)))
       .slice(0, 5);
 
     const attHits = allAttractions()
@@ -10260,24 +10378,8 @@
     });
 
     el.btnDrawerClose.addEventListener("click", () => {
-      if (state.appMode === "groups") {
-        closeDrawer();
-        return;
-      }
-      if (state.mode === "favorites" || state.mode === "groups") {
-        if (state.selectedPrefCode) {
-          state.mode = "prefecture";
-          el.btnFavorites.classList.remove("active");
-          if (el.btnGroups) el.btnGroups.classList.remove("active");
-          renderPrefectureDrawer();
-          updateBreadcrumb();
-          scheduleRender();
-        } else {
-          returnToJapan();
-        }
-      } else {
-        closeDrawer();
-      }
+      if (state.mode === "favorites") leaveFavoritesPanel();
+      else closeDrawer();
     });
 
     if (el.btnGroups) {
@@ -10512,15 +10614,7 @@
 
     el.btnFavorites.addEventListener("click", () => {
       if (state.mode === "favorites") {
-        if (state.selectedPrefCode) {
-          state.mode = "prefecture";
-          el.btnFavorites.classList.remove("active");
-          renderPrefectureDrawer();
-          updateBreadcrumb();
-          scheduleRender();
-        } else {
-          returnToJapan();
-        }
+        leaveFavoritesPanel();
       } else {
         renderFavoritesDrawer();
       }
@@ -10565,7 +10659,7 @@
       const att = allAttractions().find((a) => a.id === state.activeDetailId);
       if (att) {
         const imgs = getAttractionImages(att);
-        if (imgs.length) openLightbox(imgs, att.name, 0);
+        if (imgs.length) openLightbox(imgs, attrName(att), 0);
       }
     });
     el.btnDetailAddPhoto.addEventListener("click", async () => {
@@ -10739,6 +10833,8 @@
           clearLasso({ closePanel: true });
         } else if (state.batchSelectedSpots.size > 0 || state.batchSelectedStations.size > 0) {
           clearBatchSelection();
+        } else if (state.mode === "favorites") {
+          leaveFavoritesPanel();
         } else if (state.appMode === "railway" && state.selectedRailLineIds.size > 0) {
           state.selectedRailLineId = null;
           state.selectedRailLineIds.clear();
@@ -10747,6 +10843,8 @@
           updateBreadcrumb();
           updateRailHintText();
           scheduleRender();
+        } else if (state.appMode !== "attractions") {
+          closeDrawer();
         } else if (state.selectedPrefCodes.size > 0) {
           returnToJapan();
         } else if (state.mode !== "japan") {
@@ -10769,20 +10867,41 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         if (!state.rawPrefGeo) return;
+        // The projection depends on the viewport, so remember geographic positions before it changes
+        cancelCameraAnim();
+        const { k, tx, ty } = state.cam;
+        const isHomeView = Math.abs(k - 1) < 0.01 && Math.abs(tx) < 1 && Math.abs(ty) < 1;
+        const centerGeo = unproject((stageWidth / 2 - tx) / k, (stageHeight / 2 - ty) / k);
+        const groundScale = projParams.scale * k;
+        const lassoGeo = state.lassoPoints.map(([x, y]) => unproject(x, y));
+
         setupCanvas();
         computeProjection(state.rawPrefGeo);
+        state.districtClipCache = null;
+        state.groupMapItemsCache = null;
+        state.railSpotsCache = null;
         compileAllPrefectures();
         if (state.railLoaded) compileAllRailways();
+        if (lassoGeo.length) {
+          state.lassoPoints = lassoGeo.map(([lon, lat]) => project(lon, lat));
+          if (state.lassoPath2d && rebuildLassoGeometryFromPoints() && state.lassoResults) computeLassoResults();
+        }
         if (state.appMode === "railway" && state.selectedRailLineId != null) {
           const l = state.railCompiledById.get(state.selectedRailLineId);
           if (l) zoomToBbox(l.bbox, { drawerOpen: !el.drawer.classList.contains("closed"), padding: 48, duration: 0 });
           else renderFrame();
-        } else if (state.mode === "prefecture" && state.selectedPrefCode) {
+        } else if (state.appMode === "attractions" && state.mode === "prefecture" && state.selectedPrefCode && !state.selectedMuniCode) {
           focusPrefectureCamera(state.selectedPrefCode, 0);
-        } else if (state.selectedPrefCodes.size > 0) {
+        } else if (state.appMode === "attractions" && state.mode === "japan" && state.selectedPrefCodes.size > 0) {
           focusMultiSelectedPrefs(0);
-        } else {
+        } else if (isHomeView) {
           state.cam = { k: 1, tx: 0, ty: 0 };
+          renderFrame();
+        } else {
+          // Keep looking at the same place at the same scale
+          const nk = groundScale / projParams.scale;
+          const [cx, cy] = project(centerGeo[0], centerGeo[1]);
+          state.cam = { k: nk, tx: stageWidth / 2 - cx * nk, ty: stageHeight / 2 - cy * nk };
           renderFrame();
         }
       }, 150);

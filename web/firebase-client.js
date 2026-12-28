@@ -318,12 +318,18 @@ async function syncUserProfileAndFavorites(favoritesList, { recordLogin = false 
     payload.lastLoginAt = serverTimestamp();
     try {
       const existing = await getDoc(userRef);
-      if (!existing.exists() || !existing.data()?.createdAt) {
+      const cloud = existing.exists() ? existing.data() || {} : {};
+      if (!cloud.createdAt) {
         payload.createdAt = serverTimestamp();
       }
+      // At sign-in this device may know fewer favorites than the cloud: merge, never overwrite
+      const cloudFavs = Array.isArray(cloud.favorites) ? cloud.favorites.map(String) : [];
+      payload.favorites = Array.from(new Set([...cloudFavs, ...cleanFavs])).slice(0, 300);
     } catch (_) {
-      // Proceed cleanly if initial getDoc fails
+      // Cloud favorites are unknown, so leave them untouched
+      delete payload.favorites;
     }
+    if (!currentUser || currentUser.uid !== uid) return;
   }
   await setDoc(userRef, payload, { merge: true });
   emitSync("synced");

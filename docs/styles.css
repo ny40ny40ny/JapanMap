@@ -5021,3 +5021,16 @@ button, input, textarea, select {
     top: 98px;
   }
 }
+
+/* .pill-btn is declared after the base rule that hides this button, so hide it again on desktop */
+@media (min-width: 901px) {
+  .mobile-search-btn {
+    display: none;
+  }
+}
+
+/* The filter bar already sits where the shifted hint would go */
+.mode-railway .map-hint.shifted,
+.mode-groups .map-hint.shifted {
+  display: none;
+}

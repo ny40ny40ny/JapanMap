@@ -164,6 +164,12 @@ def create_server() -> Bottle:
             "images": [str(u) for u in payload.get("images", []) if str(u).strip()],
             "isCustom": True,
         }
+        lat, lon = payload.get("lat"), payload.get("lon")
+        if (
+            isinstance(lat, (int, float)) and isinstance(lon, (int, float))
+            and 20 <= lat <= 46 and 122 <= lon <= 154
+        ):
+            new_item["lat"], new_item["lon"] = lat, lon
         store = load_user_store()
         store["customAttractions"].append(new_item)
         save_user_store(store)

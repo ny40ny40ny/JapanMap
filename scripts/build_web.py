@@ -187,7 +187,14 @@ WEB_STORAGE_HELPERS = """  /* -------------------- Web LocalStorage & Image Pick
           c.height = h;
           const cx = c.getContext("2d");
           cx.drawImage(img, 0, 0, w, h);
-          resolve(c.toDataURL("image/jpeg", 0.7));
+          // Community uploads over 155,000 characters are rejected, so step the quality down until it fits
+          let quality = 0.7;
+          let out = c.toDataURL("image/jpeg", quality);
+          while (out.length > 150000 && quality > 0.25) {
+            quality -= 0.1;
+            out = c.toDataURL("image/jpeg", quality);
+          }
+          resolve(out);
         };
         img.onerror = () => resolve(null);
         img.src = reader.result;

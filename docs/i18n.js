@@ -94,6 +94,7 @@
         zoomIn: "放大",
         zoomOut: "縮小",
         zoomReset: "重設視角",
+        loadFailed: "地圖資料載入失敗，請檢查網路後再試一次",
         hintJapan: "點選任一都道府縣放大檢視子行政區，滾輪可自由縮放拖曳",
         hintJapanMobile: "點擊任一都道府縣探索景點，雙指可縮放拖曳",
         hintPref: "已放大「{name}」— 點擊地圖上任一子行政區顯示景點字卡（橘色標記代表收錄精選景點）",
@@ -631,6 +632,7 @@
         zoomIn: "Zoom in",
         zoomOut: "Zoom out",
         zoomReset: "Reset view",
+        loadFailed: "Map data failed to load. Check your connection and try again.",
         hintJapan: "Click any prefecture to zoom into its municipalities · Scroll to zoom, drag to pan",
         hintJapanMobile: "Tap any prefecture to explore · Pinch to zoom and drag",
         hintPref: "Viewing {name} — Click any municipality to browse spots (orange pins mark featured attractions)",
@@ -1168,6 +1170,7 @@
         zoomIn: "拡大",
         zoomOut: "縮小",
         zoomReset: "表示をリセット",
+        loadFailed: "地図データを読み込めませんでした。接続を確認して再度お試しください",
         hintJapan: "都道府県をクリックして市区町村を拡大表示・スクロールで拡縮、ドラッグで移動",
         hintJapanMobile: "都道府県をタップして探索・ピンチで拡縮＆ドラッグ移動",
         hintPref: "「{name}」を表示中 — 市区町村をクリックしてスポットを見る（オレンジのピンは厳選スポット）",
@@ -1692,7 +1695,7 @@
     if (packs[code]) return packs[code];
     if (inflightLoads[code]) return inflightLoads[code];
 
-    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1798438532`;
+    const url = `${dataBaseUrl.replace(/\/+$/, "")}/i18n_${code}.json?v=1798477513`;
     inflightLoads[code] = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
